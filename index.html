@@ -1003,9 +1003,11 @@ const nameList=a=>a.map(st=>esc(noLabel(st.no)+st.name)).join(', ');
 let carryOld=null;
 $('#btnCarry').onclick=async()=>{
   const box=$('#carryBox');
-  const list=((await DB.get('list'))||[]).filter(e=>e.id!==S.id&&norm(e.title)===norm(S.title)&&e.done>0);
-  if(!list.length){msg(box,`제목이 이 일람표("${esc(S.title)}")와 같고 서명이 있는 이전 일람표가 이 기기에 없습니다. 이전 일람표와 이름이 다르면 맨 위 제목을 똑같이 고친 뒤 다시 눌러 주세요.`,'warn');return;}
-  box.innerHTML=`<p class="small">가져올 일람표를 고르세요. 그 일람표의 교사 비밀번호를 묻습니다.</p>`+list.sort((a,b)=>b.updated-a.updated).map(e=>`<div class="row between notice warn" style="color:var(--fg)"><span><strong>${esc(e.title)}</strong><br><span class="small muted">서명 ${e.done} / ${e.total}명 · ${e.made?'올린 날 '+fmtTime(e.made)+' · ':''}마지막 저장 ${fmtTime(e.updated)}</span></span><button data-carry="${esc(e.id)}">고르기</button></div>`).join('');
+  // 12/3 천대현: 제목이 달라도 고를 수 있게. 제목이 같은 판을 위에 두고, 다른 판은 확인 화면에서 한 번 더 경고한다.
+  const same=e=>norm(e.title)===norm(S.title);
+  const list=((await DB.get('list'))||[]).filter(e=>e.id!==S.id&&e.done>0);
+  if(!list.length){msg(box,'서명이 있는 이전 일람표가 이 기기에 없습니다.','warn');return;}
+  box.innerHTML=`<p class="small">가져올 일람표를 고르세요. 그 일람표의 교사 비밀번호를 묻습니다. 제목이 같은 일람표가 위에 있습니다.</p>`+list.sort((a,b)=>(same(b)-same(a))||(b.updated-a.updated)).map(e=>`<div class="row between notice ${same(e)?'ok':'warn'}" style="color:var(--fg)"><span><strong>${esc(e.title)}</strong>${same(e)?' <span class="tag ok">제목 같음</span>':' <span class="tag bad">제목 다름</span>'}<br><span class="small muted">서명 ${e.done} / ${e.total}명 · ${e.made?'올린 날 '+fmtTime(e.made)+' · ':''}마지막 저장 ${fmtTime(e.updated)}</span></span><button data-carry="${esc(e.id)}">고르기</button></div>`).join('');
 };
 $('#carryBox').onclick=async e=>{
   const pick=e.target.closest('[data-carry]'),go=e.target.closest('#carryGo'),no=e.target.closest('#carryNo');const box=$('#carryBox');
@@ -1017,6 +1019,7 @@ $('#carryBox').onclick=async e=>{
     askPin(()=>{
       carryOld=old;const P=carryPlan(old);
       let h='';
+      if(norm(old.title)!==norm(S.title))h+=`<div class="notice err">제목이 다른 일람표입니다. 이전 "${esc(old.title)}" → 지금 "${esc(S.title)}". 같은 반인지 꼭 확인해 주세요. 번호·이름·점수가 모두 같은 학생만 가져옵니다.</div>`;
       if(old.reason&&!S.reason)h+='<div class="notice err">이전 일람표에는 이유 자료가 있는데 이 일람표에는 없습니다. 이유 자료를 먼저 올려야 점수를 맞춰 볼 수 있습니다.</div>';
       h+=`<div class="notice ${P.move.length?'ok':'warn'}">서명을 가져올 학생 <strong>${P.move.length}명</strong>${P.move.length?': '+nameList(P.move.map(x=>x.st)):''}</div>`;
       if(P.changed.length)h+=`<div class="notice warn">점수나 이유 자료가 바뀌어 다시 서명받을 학생 ${P.changed.length}명: ${nameList(P.changed)}</div>`;
