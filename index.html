@@ -227,6 +227,13 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
       <p class="muted small">잘못 인식된 줄(담임 서명란 등)은 오른쪽 ✕로 지우세요.</p>
     </div>
 
+    <div class="card" id="carryCard">
+      <div class="row between"><h2>이전 일람표에서 서명 가져오기</h2><span class="muted small">점수를 고쳐 일람표를 새로 뽑았을 때만</span></div>
+      <p class="muted small">같은 반 이전 일람표에서 번호·이름이 같고, 점수와 이유 자료 점수가 서명할 때와 똑같은 학생의 서명만 가져옵니다. 점수가 바뀐 학생은 다시 서명받습니다. 이전 일람표는 그대로 남습니다. 이유 자료를 먼저 올려 주세요.</p>
+      <div class="row"><button id="btnCarry">이전 일람표 고르기</button><button class="ghost" id="btnCarryUndo" hidden>가져온 서명 되돌리기</button></div>
+      <div id="carryBox"></div>
+    </div>
+
     <div class="card">
       <h2>서명 넣은 PDF 받기</h2>
       <div id="exportInfo" class="notice warn" hidden></div>
@@ -335,7 +342,7 @@ async function writeNow(){
   if(!S)return true;const st=S;
   if(!await DB.set('sess:'+st.id,st))return false;
   const list=(await DB.get('list'))||[];
-  const e={id:st.id,title:st.title,total:st.students.length,done:st.students.filter(x=>st.sigs[x.id]).length,updated:Date.now()};
+  const e={id:st.id,title:st.title,made:st.made||null,total:st.students.length,done:st.students.filter(x=>st.sigs[x.id]).length,updated:Date.now()};
   const i=list.findIndex(x=>x.id===st.id);if(i>=0)list[i]=e;else list.push(e);
   return await DB.set('list',list);
 }
@@ -546,7 +553,7 @@ async function analyzePage(pi){
 }
 
 function freshState(name,bytes,n){
-  return{id:'',title:name.replace(/\.pdf$/i,''),fileName:name,bytes,numPages:n,items:[],students:[],cols:{},adj:{l:0,r:0,dy:0,pad:2},sigs:{},snap:{},pin:'',skipText:'',reason:null,map:null,log:{}};
+  return{id:'',made:Date.now(),title:name.replace(/\.pdf$/i,''),fileName:name,bytes,numPages:n,items:[],students:[],cols:{},adj:{l:0,r:0,dy:0,pad:2},sigs:{},snap:{},pin:'',skipText:'',reason:null,map:null,log:{}};
 }
 
 async function runAuto(){
@@ -594,7 +601,7 @@ function openReview(warning){
   msg($('#rvMsg'),warning||(n?`학생 ${n}명, 평가 항목 ${S.items.length}개를 찾았습니다. 서명 ${signed}명 완료.`:''),warning?'warn':'ok');
   $('#skipText').value=S.skipText||'';$('#pinSet').value=S.pin||'';
   for(const k of ['l','r','dy','pad'])$('#o_'+k).textContent=S.adj[k];
-  S.log=S.log||{};syncTotal();renderItems();renderReason();renderStudents();updateExportInfo();
+  S.log=S.log||{};syncTotal();renderItems();renderReason();renderStudents();updateExportInfo();carryOld=null;$('#carryBox').innerHTML='';updateCarryUndo();
   const pages=pagesWithStudents();view=pages.includes(view)?view:(pages[0]??0);
   renderPreview();
 }
@@ -606,7 +613,7 @@ function renderStudents(){
   $('#stCount').textContent=`${S.students.length}명`;
   $('#stHead').innerHTML=`<tr><th>쪽</th><th>번호</th><th>이름</th>${S.items.map(it=>`<th>${esc(it.name)}</th>`).join('')}<th>서명</th><th>이유 자료</th><th>질문</th><th></th></tr>`;
   updateExportInfo();
-  $('#stBody').innerHTML=S.students.map((s,i)=>`<tr><td>${s.page+1}</td><td><input data-st="${i}" data-k="no" value="${esc(s.no)}" style="width:56px"></td><td class="nm"><input data-st="${i}" data-k="name" value="${esc(s.name)}"></td>${s.scores.map((v,j)=>`<td><input data-st="${i}" data-k="sc" data-j="${j}" value="${esc(v)}"></td>`).join('')}<td>${S.sigs[s.id]?'<span style="color:var(--ok)">완료</span>'+(changedAfterSign(s)?' <span class="tag bad">서명 뒤 점수 바뀜</span>':''):'<span class="muted">-</span>'}</td><td>${dataTag(s)}</td><td>${askTag(s)}</td><td><button class="x" data-del="${i}" aria-label="삭제">✕</button></td></tr>`).join('');
+  $('#stBody').innerHTML=S.students.map((s,i)=>`<tr><td>${s.page+1}</td><td><input data-st="${i}" data-k="no" value="${esc(s.no)}" style="width:56px"></td><td class="nm"><input data-st="${i}" data-k="name" value="${esc(s.name)}"></td>${s.scores.map((v,j)=>`<td><input data-st="${i}" data-k="sc" data-j="${j}" value="${esc(v)}"></td>`).join('')}<td>${S.sigs[s.id]?'<span style="color:var(--ok)">완료</span>'+(carriedOf(s)?' <span class="tag ok">옮김</span>':'')+(changedAfterSign(s)?' <span class="tag bad">서명 뒤 점수 바뀜</span>':''):'<span class="muted">-</span>'}</td><td>${dataTag(s)}</td><td>${askTag(s)}</td><td><button class="x" data-del="${i}" aria-label="삭제">✕</button></td></tr>`).join('');
 }
 document.addEventListener('input',e=>{
   const t=e.target;if(!S)return;
@@ -654,7 +661,7 @@ window.addEventListener('resize',()=>{if(!$('#scr-review').hidden){clearTimeout(
 $('#btnNew').onclick=async()=>{await save(true);show('scr-start');$('#file').value='';renderSaved();};
 
 /* ---------- 잠금과 교사 비밀번호 ---------- */
-let lockRec=null,pinCb=null,fail={n:0,until:0};
+let lockRec=null,pinCb=null,pinCheck=null,fail={n:0,until:0};
 try{fail=JSON.parse(ls.get('sr-fail')||'')||fail;}catch(e){}
 if(fail.until>Date.now()+30000)fail.until=Date.now()+30000; // 기기 시각이 틀어져도 30초를 넘지 않게
 async function hashPin(pin,salt){
@@ -670,16 +677,16 @@ async function lockOn(){
   lockRec=rec;return true;
 }
 async function lockOff(){lockRec=null;ls.del('sr-lock');await DB.del('lock');}
-function askPin(cb){pinCb=cb;$('#pinIn').value='';$('#pinErr').hidden=true;$('#pinModal').hidden=false;setTimeout(()=>$('#pinIn').focus(),50);}
+function askPin(cb,check){pinCb=cb;pinCheck=check||null;$('#pinIn').value='';$('#pinErr').hidden=true;$('#pinModal').hidden=false;setTimeout(()=>$('#pinIn').focus(),50);}
 const gated=fn=>lockRec?askPin(async()=>{await lockOff();fn();}):fn();
 function pinFail(text){$('#pinErr').textContent=text;$('#pinErr').hidden=false;}
-$('#pinCancel').onclick=()=>{pinCb=null;$('#pinModal').hidden=true;};
+$('#pinCancel').onclick=()=>{pinCb=null;pinCheck=null;$('#pinModal').hidden=true;};
 $('#pinOk').onclick=async()=>{
   const wait=Math.ceil((fail.until-Date.now())/1000);
   if(wait>0){pinFail(`${wait}초 뒤에 다시 눌러 주세요.`);return;}
   const v=$('#pinIn').value.trim();
-  const good=lockRec?await hashPin(v,lockRec.salt)===lockRec.hash:v===S.pin;
-  if(good){fail={n:0,until:0};ls.set('sr-fail',JSON.stringify(fail));$('#pinModal').hidden=true;const cb=pinCb;pinCb=null;if(cb)cb();return;}
+  const good=pinCheck?pinCheck(v):lockRec?await hashPin(v,lockRec.salt)===lockRec.hash:v===S.pin;
+  if(good){fail={n:0,until:0};ls.set('sr-fail',JSON.stringify(fail));$('#pinModal').hidden=true;const cb=pinCb;pinCb=null;pinCheck=null;if(cb)cb();return;}
   fail.n++;if(fail.n>=3)fail.until=Date.now()+30000;ls.set('sr-fail',JSON.stringify(fail));
   pinFail(fail.n>=3?'비밀번호가 맞지 않습니다. 30초 뒤에 다시 해 주세요.':'비밀번호가 맞지 않습니다.');
 };
@@ -787,8 +794,10 @@ function padImage(){
 $('#sgOk').onclick=async()=>{
   const img=padImage();if(!img)return;
   const id=current.id,prevSig=S.sigs[id],prevSnap=(S.snap||{})[id],L=logOf(current);
+  const prevCarry=L.carried;delete L.carried; // 여기서 새로 서명하면 옮긴 서명이 아니다
   S.snap=S.snap||{};S.sigs[id]=img;S.snap[id]=snapOf(current);L.signs.push(Date.now());
   if(!await save(true)){
+    if(prevCarry)L.carried=prevCarry;
     if(prevSig)S.sigs[id]=prevSig;else delete S.sigs[id];
     if(prevSnap)S.snap[id]=prevSnap;else delete S.snap[id];
     L.signs.pop();$('#sgErr').hidden=false;return;
@@ -929,9 +938,9 @@ $('#askCancel').onclick=()=>{$('#askBox').hidden=true;};
 $('#askOk').onclick=async()=>{const L=logOf(current);L.asks.push({at:Date.now(),text:$('#askText').value.trim()});if(!await save(true)){L.asks.pop();$('#sgErr').hidden=false;return;}current=null;toast('질문을 남겼습니다. 선생님이 다시 불러 줄 거예요');openList();};
 const csvCell=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return/[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
 $('#btnLog').onclick=()=>{
-  const head=['번호','이름',...S.items.map(it=>it.name),'점수 맞춤','다른 까닭','이유 처음 본 시각','서명','서명 시각','질문 횟수','질문 시각','질문 내용','서명 뒤 점수 바뀜'];
+  const head=['번호','이름',...S.items.map(it=>it.name),'점수 맞춤','다른 까닭','이유 처음 본 시각','서명','서명 시각','질문 횟수','질문 시각','질문 내용','서명 뒤 점수 바뀜','옮긴 서명(원 서명 날짜)'];
   const rows=S.students.map(st=>{const c=checkStudent(st);const L=(S.log||{})[st.id]||{views:[],signs:[],asks:[]};
-    return[st.no,st.name,...st.scores,c.state==='none'?'이유 자료 없음':c.state==='ok'?'맞음':'다름',c.why||'',fmtTime(L.views[0]),S.sigs[st.id]?'완료':'없음',fmtTime(L.signs[L.signs.length-1]),L.asks.length,L.asks.map(a=>fmtTime(a.at)).join(' / '),L.asks.map(a=>a.text).filter(Boolean).join(' / '),changedAfterSign(st)?'예':''];});
+    return[st.no,st.name,...st.scores,c.state==='none'?'이유 자료 없음':c.state==='ok'?'맞음':'다름',c.why||'',fmtTime(L.views[0]),S.sigs[st.id]?'완료':'없음',fmtTime(L.signs[L.signs.length-1]),L.asks.length,L.asks.map(a=>fmtTime(a.at)).join(' / '),L.asks.map(a=>a.text).filter(Boolean).join(' / '),changedAfterSign(st)?'예':'',carryText(st)];});
   const csv='﻿'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const a=document.createElement('a');a.href=url;a.download=(S.title||S.fileName.replace(/\.pdf$/i,''))+'_확인기록.csv';document.body.appendChild(a);a.click();a.remove();
@@ -946,6 +955,99 @@ async function wipeAll(){const b=$('#btnWipe');if(b.dataset.sure!=='1'){b.datase
   S=null;lockRec=null;$('#wipeMsg').textContent='모두 지웠습니다.';renderSaved();}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+
+/* ---------- 이전 일람표에서 서명 가져오기 (12/3) ---------- */
+// 학생이 실제로 본 점수·이유가 새 일람표와 똑같을 때만 서명을 잇는다. 옮긴 사실은 기록·CSV·PDF 꼬리에 남긴다.
+const keyOf=st=>digits(st.no)+'|'+norm(st.name);
+function carriedOf(st){const L=(S.log||{})[st.id];return L&&L.carried||null;}
+function carryText(st){const c=S.sigs[st.id]&&carriedOf(st);return c?`옮김 (원 서명 ${fmtTime(c.signedAt)||'시각 없음'} · 옮긴 날 ${fmtTime(c.at)} · ${c.fromTitle})`:'';}
+function carryFooter(list){
+  const ds=list.map(st=>carriedOf(st).signedAt).filter(Boolean).sort((a,b)=>a-b);const d=t=>fmtTime(t).slice(0,10);
+  const from=[...new Set(list.map(st=>carriedOf(st).fromTitle))].join(', ');
+  return`서명 ${list.length}명은 이전 일람표(${from}, 원 서명 ${ds.length?d(ds[0])+(d(ds[0])!==d(ds[ds.length-1])?'~'+d(ds[ds.length-1]):''):'날짜 없음'})에서 점수·이유가 같아 옮겨 왔습니다. 옮긴 날 ${d(Math.max(...list.map(st=>carriedOf(st).at)))}.`;
+}
+function textCanvas(text,w,h){
+  const cv=document.createElement('canvas');cv.width=Math.max(4,Math.round(w));cv.height=Math.max(4,Math.round(h));const g=cv.getContext('2d');
+  let fs=cv.height*0.8;const f=()=>`${fs}px "IBM Plex Sans KR","Malgun Gothic",sans-serif`;g.font=f();
+  while(g.measureText(text).width>cv.width&&fs>6){fs-=1;g.font=f();}
+  g.fillStyle='#000';g.textAlign='left';g.textBaseline='middle';g.fillText(text,0,cv.height/2);return cv;
+}
+// 나이스 일람표 바닥은 5~39pt에 출력 정보 상자·쪽 번호가 있다(12/3 실제 6개 반 좌표). 그 위 44~53pt 띠가 비었을 때만 거기에 쓰고,
+// 글자가 있거나 쪽이 돌아가 있으면 마지막에 쪽을 하나 더해 기록한다.
+async function drawCarryNote(doc,list){
+  const line=carryFooter(list),last=doc.getPageCount()-1,pg=doc.getPage(last),{width,height}=pg.getSize();
+  let free=!pg.getRotation().angle;
+  if(free){const tc=await(await pdfDoc.getPage(last+1)).getTextContent();
+    for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=it.transform[5],h=Math.abs(it.transform[3])||it.height||8;if(y<62&&y+h>38){free=false;break;}}}
+  if(free){const cv=textCanvas(line,(width-48)*5,9*5);pg.drawImage(await doc.embedPng(cv.toDataURL('image/png')),{x:24,y:44,width:width-48,height:9});return'band';}
+  const np=doc.addPage([width,height]);const t=textCanvas('서명 옮김 기록',(width-80)*5,14*5);np.drawImage(await doc.embedPng(t.toDataURL('image/png')),{x:40,y:height-60,width:width-80,height:14});
+  const rows=[line,...list.map(st=>carryText(st).replace(/^옮김 /,noLabel(st.no)+st.name+' '))];
+  for(let i=0;i<rows.length;i++){const y=height-84-i*13;if(y<30)break;const cv=textCanvas(rows[i],(width-80)*5,9*5);np.drawImage(await doc.embedPng(cv.toDataURL('image/png')),{x:40,y,width:width-80,height:9});}
+  return'page';
+}
+function carryPlan(old){
+  const oldBy=new Map();for(const o of old.students)oldBy.set(keyOf(o),o);
+  const newKeys=new Set(S.students.map(keyOf));
+  const plan={move:[],changed:[],unsignedOld:[],already:[],onlyNew:[],onlyOld:old.students.filter(o=>!newKeys.has(keyOf(o)))};
+  for(const st of S.students){
+    const o=oldBy.get(keyOf(st));
+    if(!o){plan.onlyNew.push(st);continue;}
+    if(!old.sigs[o.id]){plan.unsignedOld.push(st);continue;}
+    if(S.sigs[st.id]){plan.already.push(st);continue;}
+    const sn=(old.snap||{})[o.id];
+    if(sn&&JSON.stringify(sn)===JSON.stringify(snapOf(st)))plan.move.push({st,o});else plan.changed.push(st);
+  }
+  return plan;
+}
+const nameList=a=>a.map(st=>esc(noLabel(st.no)+st.name)).join(', ');
+let carryOld=null;
+$('#btnCarry').onclick=async()=>{
+  const box=$('#carryBox');
+  const list=((await DB.get('list'))||[]).filter(e=>e.id!==S.id&&norm(e.title)===norm(S.title)&&e.done>0);
+  if(!list.length){msg(box,`제목이 이 일람표("${esc(S.title)}")와 같고 서명이 있는 이전 일람표가 이 기기에 없습니다. 이전 일람표와 이름이 다르면 맨 위 제목을 똑같이 고친 뒤 다시 눌러 주세요.`,'warn');return;}
+  box.innerHTML=`<p class="small">가져올 일람표를 고르세요. 그 일람표의 교사 비밀번호를 묻습니다.</p>`+list.sort((a,b)=>b.updated-a.updated).map(e=>`<div class="row between notice warn" style="color:var(--fg)"><span><strong>${esc(e.title)}</strong><br><span class="small muted">서명 ${e.done} / ${e.total}명 · ${e.made?'올린 날 '+fmtTime(e.made)+' · ':''}마지막 저장 ${fmtTime(e.updated)}</span></span><button data-carry="${esc(e.id)}">고르기</button></div>`).join('');
+};
+$('#carryBox').onclick=async e=>{
+  const pick=e.target.closest('[data-carry]'),go=e.target.closest('#carryGo'),no=e.target.closest('#carryNo');const box=$('#carryBox');
+  if(no){carryOld=null;box.innerHTML='';return;}
+  if(pick){
+    const old=await DB.get('sess:'+pick.dataset.carry);
+    if(!old||!old.students){msg(box,'저장된 일람표를 찾지 못했습니다.','err');return;}
+    if(!/^\d{4,}$/.test(String(old.pin||'').trim())){msg(box,'그 일람표에는 교사 비밀번호가 없어 가져올 수 없습니다.','err');return;}
+    askPin(()=>{
+      carryOld=old;const P=carryPlan(old);
+      let h='';
+      if(old.reason&&!S.reason)h+='<div class="notice err">이전 일람표에는 이유 자료가 있는데 이 일람표에는 없습니다. 이유 자료를 먼저 올려야 점수를 맞춰 볼 수 있습니다.</div>';
+      h+=`<div class="notice ${P.move.length?'ok':'warn'}">서명을 가져올 학생 <strong>${P.move.length}명</strong>${P.move.length?': '+nameList(P.move.map(x=>x.st)):''}</div>`;
+      if(P.changed.length)h+=`<div class="notice warn">점수나 이유 자료가 바뀌어 다시 서명받을 학생 ${P.changed.length}명: ${nameList(P.changed)}</div>`;
+      if(P.unsignedOld.length)h+=`<p class="small">이전에도 서명하지 않은 학생 ${P.unsignedOld.length}명: ${nameList(P.unsignedOld)}</p>`;
+      if(P.already.length)h+=`<p class="small">이 일람표에 이미 서명이 있어 그대로 두는 학생 ${P.already.length}명: ${nameList(P.already)}</p>`;
+      if(P.onlyOld.length)h+=`<p class="small" style="color:var(--seal)">이전 일람표에만 있는 학생 ${P.onlyOld.length}명: ${nameList(P.onlyOld)}</p>`;
+      if(P.onlyNew.length)h+=`<p class="small" style="color:var(--seal)">이 일람표에만 있는 학생 ${P.onlyNew.length}명: ${nameList(P.onlyNew)}</p>`;
+      h+=`<div class="row"><button id="carryNo">취소</button>${P.move.length?`<button class="primary" id="carryGo">${P.move.length}명 서명 가져오기</button>`:''}</div>`;
+      box.innerHTML=h;
+    },v=>v===String(old.pin).trim());
+    return;
+  }
+  if(go&&carryOld){
+    const old=carryOld,P=carryPlan(old),now=Date.now(),done=[];
+    for(const{st,o}of P.move){
+      const OL=(old.log||{})[o.id]||{signs:[]};const L=logOf(st);
+      S.sigs[st.id]=old.sigs[o.id];S.snap=S.snap||{};S.snap[st.id]=snapOf(st);
+      L.carried={from:old.id,fromTitle:old.title,fromFile:old.fileName,signedAt:OL.signs[OL.signs.length-1]||null,at:now};
+      done.push(st);
+    }
+    S.carryLog=(S.carryLog||[]).concat([{from:old.id,fromTitle:old.title,at:now,n:done.length}]);
+    if(!await save(true)){for(const st of done){delete S.sigs[st.id];delete S.snap[st.id];delete S.log[st.id].carried;}S.carryLog.pop();msg(box,'저장하지 못해 가져오지 않았습니다.','err');return;}
+    carryOld=null;msg(box,`${done.length}명의 서명을 가져왔습니다. 학생 명단에 "옮김"으로 보입니다.`,'ok');
+    renderStudents();renderPreview();updateCarryUndo();
+  }
+};
+function updateCarryUndo(){$('#btnCarryUndo').hidden=!S.students.some(st=>S.sigs[st.id]&&carriedOf(st));}
+$('#btnCarryUndo').onclick=async()=>{const b=$('#btnCarryUndo');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 되돌리기';return;}
+  b.dataset.sure='';b.textContent='가져온 서명 되돌리기';
+  for(const st of S.students){const c=carriedOf(st);if(c&&S.sigs[st.id]){delete S.sigs[st.id];delete S.snap[st.id];delete S.log[st.id].carried;}}
+  await save(true);msg($('#carryBox'),'가져온 서명을 모두 지웠습니다.','ok');renderStudents();renderPreview();updateCarryUndo();};
 
 /* ---------- 내보내기 ---------- */
 function updateExportInfo(){
@@ -1013,6 +1115,8 @@ $('#btnExport').onclick=async()=>{
       const png=await doc.embedPng(cv.toDataURL('image/png'));
       doc.getPage(st.page).drawImage(png,{x,y,width:w,height:h});
     }
+    const cn=S.students.filter(st=>S.sigs[st.id]&&carriedOf(st));
+    if(cn.length)await drawCarryNote(doc,cn);
     const bytes=await doc.save();
     const blob=new Blob([bytes],{type:'application/pdf'});const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=(S.title||S.fileName.replace(/\.pdf$/i,''))+'_서명.pdf';document.body.appendChild(a);a.click();a.remove();
@@ -1033,7 +1137,7 @@ async function renderSaved(){
   const list=((await DB.get('list'))||[]).sort((a,b)=>b.updated-a.updated);
   $('#saved').hidden=!list.length;
   $('#savedList').innerHTML=list.map(e=>`<div class="row between notice ${e.done>=e.total&&e.total?'ok':'warn'}" style="color:var(--fg)">
-    <span style="min-width:0;overflow-wrap:anywhere"><strong>${esc(e.title)}</strong><br><span class="small muted">서명 ${e.done} / ${e.total}명${e.done>=e.total&&e.total?' · 완료':''}</span></span>
+    <span style="min-width:0;overflow-wrap:anywhere"><strong>${esc(e.title)}</strong><br><span class="small muted">서명 ${e.done} / ${e.total}명${e.done>=e.total&&e.total?' · 완료':''}${e.made?' · 올린 날 '+fmtTime(e.made):''}</span></span>
     <span class="row"><button class="primary" data-open="${esc(e.id)}">이어서 하기</button><button class="ghost" data-rm="${esc(e.id)}">지우기</button></span></div>`).join('');
 }
 $('#savedList').onclick=e=>{
