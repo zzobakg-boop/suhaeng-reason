@@ -960,11 +960,12 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}c
 // 학생이 실제로 본 점수·이유가 새 일람표와 똑같을 때만 서명을 잇는다. 옮긴 사실은 기록·CSV·PDF 꼬리에 남긴다.
 const keyOf=st=>digits(st.no)+'|'+norm(st.name);
 function carriedOf(st){const L=(S.log||{})[st.id];return L&&L.carried||null;}
-function carryText(st){const c=S.sigs[st.id]&&carriedOf(st);return c?`옮김 (원 서명 ${fmtTime(c.signedAt)||'시각 없음'} · 옮긴 날 ${fmtTime(c.at)} · ${c.fromTitle})`:'';}
+function carryText(st){const c=S.sigs[st.id]&&carriedOf(st);return c?`옮김 (원 서명 ${fmtTime(c.signedAt)||'시각 없음'} · 옮긴 날 ${fmtTime(c.at)} · ${c.fromTitle}${c.changed?` · 서명 뒤 점수 바뀜: ${(c.oldScores||[]).map(v=>String(v??'').trim()||'-').join('/')} → ${st.scores.map(v=>String(v??'').trim()||'-').join('/')}`:''})`:'';}
 function carryFooter(list){
   const ds=list.map(st=>carriedOf(st).signedAt).filter(Boolean).sort((a,b)=>a-b);const d=t=>fmtTime(t).slice(0,10);
   const from=[...new Set(list.map(st=>carriedOf(st).fromTitle))].join(', ');
-  return`서명 ${list.length}명은 이전 일람표(${from}, 원 서명 ${ds.length?d(ds[0])+(d(ds[0])!==d(ds[ds.length-1])?'~'+d(ds[ds.length-1]):''):'날짜 없음'})에서 점수·이유가 같아 옮겨 왔습니다. 옮긴 날 ${d(Math.max(...list.map(st=>carriedOf(st).at)))}.`;
+  const ch=list.filter(st=>carriedOf(st).changed);
+  return`서명 ${list.length}명은 이전 일람표(${from}, 원 서명 ${ds.length?d(ds[0])+(d(ds[0])!==d(ds[ds.length-1])?'~'+d(ds[ds.length-1]):''):'날짜 없음'})에서 옮겨 왔습니다${ch.length?`. 그 가운데 ${ch.length}명(${ch.map(st=>noLabel(st.no).trim()).join(', ')})은 서명한 뒤 점수가 바뀌었습니다`:'. 점수·이유는 서명할 때와 같습니다'}. 옮긴 날 ${d(Math.max(...list.map(st=>carriedOf(st).at)))}.`;
 }
 function textCanvas(text,w,h){
   const cv=document.createElement('canvas');cv.width=Math.max(4,Math.round(w));cv.height=Math.max(4,Math.round(h));const g=cv.getContext('2d');
@@ -988,14 +989,14 @@ async function drawCarryNote(doc,list){
 function carryPlan(old){
   const oldBy=new Map();for(const o of old.students)oldBy.set(keyOf(o),o);
   const newKeys=new Set(S.students.map(keyOf));
-  const plan={move:[],changed:[],unsignedOld:[],already:[],onlyNew:[],onlyOld:old.students.filter(o=>!newKeys.has(keyOf(o)))};
+  const plan={move:[],changed:[],changedPairs:[],unsignedOld:[],already:[],onlyNew:[],onlyOld:old.students.filter(o=>!newKeys.has(keyOf(o)))};
   for(const st of S.students){
     const o=oldBy.get(keyOf(st));
     if(!o){plan.onlyNew.push(st);continue;}
     if(!old.sigs[o.id]){plan.unsignedOld.push(st);continue;}
     if(S.sigs[st.id]){plan.already.push(st);continue;}
     const sn=(old.snap||{})[o.id];
-    if(sn&&JSON.stringify(sn)===JSON.stringify(snapOf(st)))plan.move.push({st,o});else plan.changed.push(st);
+    if(sn&&JSON.stringify(sn)===JSON.stringify(snapOf(st)))plan.move.push({st,o});else{plan.changed.push(st);plan.changedPairs.push({st,o});}
   }
   return plan;
 }
@@ -1010,6 +1011,7 @@ $('#btnCarry').onclick=async()=>{
   box.innerHTML=`<p class="small">가져올 일람표를 고르세요. 그 일람표의 교사 비밀번호를 묻습니다. 제목이 같은 일람표가 위에 있습니다.</p>`+list.sort((a,b)=>(same(b)-same(a))||(b.updated-a.updated)).map(e=>`<div class="row between notice ${same(e)?'ok':'warn'}" style="color:var(--fg)"><span><strong>${esc(e.title)}</strong>${same(e)?' <span class="tag ok">제목 같음</span>':' <span class="tag bad">제목 다름</span>'}<br><span class="small muted">서명 ${e.done} / ${e.total}명 · ${e.made?'올린 날 '+fmtTime(e.made)+' · ':''}마지막 저장 ${fmtTime(e.updated)}</span></span><button data-carry="${esc(e.id)}">고르기</button></div>`).join('');
 };
 $('#carryBox').onclick=async e=>{
+  if(e.target.id==='carryChanged'){const b=$('#carryGo');const n=+b.dataset.n+(e.target.checked?+b.dataset.c:0);b.textContent=`${n}명 서명 가져오기`;b.hidden=!n;return;}
   const pick=e.target.closest('[data-carry]'),go=e.target.closest('#carryGo'),no=e.target.closest('#carryNo');const box=$('#carryBox');
   if(no){carryOld=null;box.innerHTML='';return;}
   if(pick){
@@ -1022,22 +1024,25 @@ $('#carryBox').onclick=async e=>{
       if(norm(old.title)!==norm(S.title))h+=`<div class="notice err">제목이 다른 일람표입니다. 이전 "${esc(old.title)}" → 지금 "${esc(S.title)}". 같은 반인지 꼭 확인해 주세요. 번호·이름·점수가 모두 같은 학생만 가져옵니다.</div>`;
       if(old.reason&&!S.reason)h+='<div class="notice err">이전 일람표에는 이유 자료가 있는데 이 일람표에는 없습니다. 이유 자료를 먼저 올려야 점수를 맞춰 볼 수 있습니다.</div>';
       h+=`<div class="notice ${P.move.length?'ok':'warn'}">서명을 가져올 학생 <strong>${P.move.length}명</strong>${P.move.length?': '+nameList(P.move.map(x=>x.st)):''}</div>`;
-      if(P.changed.length)h+=`<div class="notice warn">점수나 이유 자료가 바뀌어 다시 서명받을 학생 ${P.changed.length}명: ${nameList(P.changed)}</div>`;
+      // 12/3 천대현: 같은 반이면 점수가 바뀐 학생 서명도 가져올 수 있게. 고르면 '서명 뒤 점수 바뀜'으로 계속 표시된다.
+      if(P.changed.length)h+=`<div class="notice warn">점수나 이유 자료가 바뀐 학생 ${P.changed.length}명: ${nameList(P.changed)}<br><label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="carryChanged" style="width:22px;min-height:22px"> 이 학생들 서명도 가져오기 (학생은 바뀌기 전 점수를 보고 서명했습니다. 명단·확인 기록·PDF에 "서명 뒤 점수 바뀜"으로 남습니다)</label></div>`;
       if(P.unsignedOld.length)h+=`<p class="small">이전에도 서명하지 않은 학생 ${P.unsignedOld.length}명: ${nameList(P.unsignedOld)}</p>`;
       if(P.already.length)h+=`<p class="small">이 일람표에 이미 서명이 있어 그대로 두는 학생 ${P.already.length}명: ${nameList(P.already)}</p>`;
       if(P.onlyOld.length)h+=`<p class="small" style="color:var(--seal)">이전 일람표에만 있는 학생 ${P.onlyOld.length}명: ${nameList(P.onlyOld)}</p>`;
       if(P.onlyNew.length)h+=`<p class="small" style="color:var(--seal)">이 일람표에만 있는 학생 ${P.onlyNew.length}명: ${nameList(P.onlyNew)}</p>`;
-      h+=`<div class="row"><button id="carryNo">취소</button>${P.move.length?`<button class="primary" id="carryGo">${P.move.length}명 서명 가져오기</button>`:''}</div>`;
+      h+=`<div class="row"><button id="carryNo">취소</button><button class="primary" id="carryGo" data-n="${P.move.length}" data-c="${P.changed.length}" ${P.move.length?'':'hidden'}>${P.move.length}명 서명 가져오기</button></div>`;
       box.innerHTML=h;
     },v=>v===String(old.pin).trim());
     return;
   }
   if(go&&carryOld){
     const old=carryOld,P=carryPlan(old),now=Date.now(),done=[];
-    for(const{st,o}of P.move){
-      const OL=(old.log||{})[o.id]||{signs:[]};const L=logOf(st);
-      S.sigs[st.id]=old.sigs[o.id];S.snap=S.snap||{};S.snap[st.id]=snapOf(st);
-      L.carried={from:old.id,fromTitle:old.title,fromFile:old.fileName,signedAt:OL.signs[OL.signs.length-1]||null,at:now};
+    const withCh=!!($('#carryChanged')&&$('#carryChanged').checked);
+    for(const{st,o}of P.move.concat(withCh?P.changedPairs:[])){
+      const OL=(old.log||{})[o.id]||{signs:[]};const L=logOf(st);const changed=!P.move.some(x=>x.st===st);
+      // 바뀐 학생은 옛 스냅숏을 그대로 이어 changedAfterSign이 계속 '서명 뒤 점수 바뀜'을 띄우게 한다.
+      S.sigs[st.id]=old.sigs[o.id];S.snap=S.snap||{};S.snap[st.id]=changed?((old.snap||{})[o.id]||{sc:o.scores.map(String),rs:'old'}):snapOf(st);
+      L.carried={from:old.id,fromTitle:old.title,fromFile:old.fileName,signedAt:OL.signs[OL.signs.length-1]||null,at:now,...(changed?{changed:true,oldScores:o.scores.slice()}:{})};
       done.push(st);
     }
     S.carryLog=(S.carryLog||[]).concat([{from:old.id,fromTitle:old.title,at:now,n:done.length}]);
