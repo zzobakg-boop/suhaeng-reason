@@ -122,10 +122,45 @@ details summary{cursor:pointer;font-weight:600}
 textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-height:90px}
 .tag{font-size:.8rem;border-radius:999px;padding:1px 8px;white-space:nowrap}
 .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.bad{background:var(--seal-soft);color:var(--seal)} .tag.ask{background:var(--warn-soft);color:var(--warn)}
+/* 한눈에 보기 */
+.sum{display:flex;flex-direction:column;gap:10px}
+.bar{height:10px;border-radius:999px;background:var(--bg);overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--ok)}
+.sumrow{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-size:.92rem}
+.sumrow b{white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:.85rem;border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--bg)}
+/* 기기 사이 이어서 하기 */
+.cf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cf figure{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+.cf img{width:100%;height:80px;object-fit:contain;background:#fff;border-radius:4px}
+.cf figcaption{font-size:.82rem;color:var(--muted)}
+.slog{margin:6px 0 0;padding-left:1.1em;font-size:.88rem;color:var(--muted)}
+.rotate-hint{display:none}
+/* 아이폰 */
+@media (max-width:600px){
+  body{padding-block:10px 32px}
+  .card{padding:14px;border-radius:12px}
+  h1{font-size:1.25rem}
+  .topbar .row{width:100%}
+  .topbar .row button{flex:1}
+  button.big{font-size:1.05rem;padding:12px 16px}
+  .slist{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+  .sbtn{min-height:64px;padding:10px}
+  #pad{height:min(220px,34vh)}
+  #scr-sign .row.between{flex-direction:column;align-items:stretch}
+  #scr-sign .row.between>span.row{width:100%}
+  #scr-sign .row.between>span.row>button{flex:1}
+  .who{font-size:1.6rem}
+  .cf{grid-template-columns:1fr}
+}
+@media (max-width:600px) and (orientation:portrait){.rotate-hint{display:block}}
+@media (max-height:500px) and (orientation:landscape){#pad{height:58vh}}
 @media (prefers-reduced-motion:no-preference){.sbtn,button{transition:background .15s,border-color .15s}}
 </style>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
+<script src="sync.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -142,6 +177,7 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
       <span class="muted small">파일을 끌어다 놓거나 눌러서 고르세요</span>
       <input type="file" id="file" accept="application/pdf,.pdf" hidden>
     </label>
+    <div class="row"><button id="btnRecvStart">다른 기기에서 보낸 파일 열기</button><span class="muted small">에어드롭으로 받은 이어서 하기 파일</span></div>
     <div id="startMsg"></div>
     <p class="muted small">반별 일람표를 여러 개 올려 두고 골라서 이어 받을 수 있습니다.</p>
     <div class="row"><button class="ghost" id="btnWipe">이 기기의 자료 모두 지우기</button><span id="wipeMsg" class="muted small"></span></div>
@@ -159,7 +195,8 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
     <div class="gsec">
       <h3>저장과 이어 받기</h3>
       <ul>
-        <li>이어서 받을 때는 처음 쓴 기기와 같은 브라우저로 열어 주세요. 다른 기기나 브라우저에서는 저장된 일람표가 보이지 않습니다.</li>
+        <li>서명은 이 기기 안에만 저장됩니다. 다른 기기(예: 아이패드에서 아이폰)로 이어 받으려면 교사 화면의 "다른 기기와 이어서 하기"에서 보내기를 누르고 에어드롭으로 보내세요. 여러 번 주고받아도 서명이 합쳐집니다.</li>
+        <li>주고받은 파일은 교사 비밀번호로 잠겨 있지만 학생 정보입니다. 에어드롭으로만 보내고, 다 쓰면 파일 앱 "다운로드"에서 지워 주세요.</li>
         <li>아이폰·아이패드는 7일 동안 열지 않으면 저장된 내용이 지워질 수 있습니다. 사파리 공유 버튼에서 '홈 화면에 추가'를 눌러 아이콘으로 열어 주세요.</li>
         <li>서명을 다 받은 반은 바로 'PDF 받기'로 내려받아 두세요.</li>
       </ul>
@@ -186,6 +223,7 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
       </div>
     </div>
     <div id="rvMsg"></div>
+    <div class="card sum" id="sumCard"></div>
 
     <div class="card">
       <div class="row between"><h2>비고란 위치</h2><span class="muted small">빨간 칸에 서명이 들어갑니다</span></div>
@@ -232,6 +270,17 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
       <p class="muted small">같은 반 이전 일람표에서 번호·이름이 같고, 점수와 이유 자료 점수가 서명할 때와 똑같은 학생의 서명만 가져옵니다. 점수가 바뀐 학생은 다시 서명받습니다. 이전 일람표는 그대로 남습니다. 이유 자료를 먼저 올려 주세요.</p>
       <div class="row"><button id="btnCarry">이전 일람표 고르기</button><button class="ghost" id="btnCarryUndo" hidden>가져온 서명 되돌리기</button></div>
       <div id="carryBox"></div>
+    </div>
+
+    <div class="card" id="syncCard">
+      <div class="row between"><h2>다른 기기와 이어서 하기</h2><span class="muted small" id="syncDev"></span></div>
+      <p class="muted small">아이패드에서 받던 서명을 아이폰에서 이어 받을 때 씁니다. 보내기로 파일을 만들어 에어드롭으로 보내고, 받는 기기에서 "받은 파일 열기"를 누르세요. 여러 번 주고받아도 양쪽 서명이 합쳐지고, 같은 파일을 두 번 열거나 옛 파일을 열어도 새 서명이 지워지지 않습니다. 파일은 이 일람표의 교사 비밀번호로 잠깁니다.</p>
+      <div id="handoffNote"></div>
+      <div class="row"><button class="primary" id="btnSend">보내기</button><button id="btnRecv">받은 파일 열기</button></div>
+      <div id="sendBox"></div>
+      <div id="conflictBox"></div>
+      <label class="field" style="max-width:260px">이 기기 이름 (주고받은 기록에 씁니다)<input id="devName" maxlength="12"></label>
+      <details id="syncHist" hidden><summary>주고받은 기록</summary><ul class="slog" id="syncLogList"></ul></details>
     </div>
 
     <div class="card">
@@ -290,6 +339,7 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
       <p class="muted small">이해가 안 되거나 점수가 이상하면 서명하지 말고 "질문 있어요"를 누르세요.</p>
       <div id="padNote" class="notice warn" hidden>화면 크기가 바뀌어서 서명을 지웠어요. 다시 써 주세요.</div>
       <div id="sgErr" class="notice err" hidden>저장되지 않았어요. 선생님께 알려 주세요.</div>
+      <p class="rotate-hint muted small">휴대폰을 가로로 돌리면 서명 칸이 넓어집니다.</p>
       <div class="padwrap"><canvas id="pad"></canvas><div class="baseline"></div><div class="padhint" id="padHint">여기에 서명</div></div>
       <div class="row between">
         <button id="sgClear">다시 쓰기</button>
@@ -314,6 +364,16 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
     <div class="row between"><button id="pinCancel">취소</button><button class="primary" id="pinOk">확인</button></div>
   </div>
 </div>
+<div class="modal" id="rcvModal" hidden>
+  <div class="card">
+    <h2>받은 파일 열기</h2>
+    <div id="rcvHead" class="small"></div>
+    <label class="field" id="rcvPinWrap">보낸 기기에서 쓰던 이 일람표의 교사 비밀번호<input id="rcvPin" type="password" inputmode="numeric" autocomplete="off"></label>
+    <div id="rcvMsg"></div>
+    <div class="row between"><button id="rcvCancel">닫기</button><button class="primary" id="rcvOk">열고 합치기</button></div>
+  </div>
+</div>
+<input type="file" id="syncFile" hidden>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -340,6 +400,7 @@ const DB={
 let saveTimer=null;
 async function writeNow(){
   if(!S)return true;const st=S;
+  try{Sync.stamp(st,CLOCK);st.devs=st.devs||{};st.devs[DEV]=devName();}catch(e){console.warn(e);}
   if(!await DB.set('sess:'+st.id,st))return false;
   const list=(await DB.get('list'))||[];
   const e={id:st.id,title:st.title,made:st.made||null,total:st.students.length,done:st.students.filter(x=>st.sigs[x.id]).length,updated:Date.now()};
@@ -354,6 +415,11 @@ async function fileId(bytes){
 const noLabel=no=>!no?'':/^\d+$/.test(no)?no+'번 ':no+' ';
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 
+/* 기기 이름표와 시계 (기기 사이 이어서 하기) */
+const DEV=(()=>{let d=ls.get('sr-dev');if(!d){d=Math.random().toString(36).slice(2,10);ls.set('sr-dev',d);}return d;})();
+const guessDev=()=>/iPhone/.test(navigator.userAgent)?'아이폰':(/iPad/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1))?'아이패드':'컴퓨터';
+const devName=()=>ls.get('sr-devname')||guessDev();
+const CLOCK=Sync.makeClock(DEV,(()=>{let mem=null;return{get(){try{return JSON.parse(ls.get('sr-hlc')||'null')||mem;}catch(e){return mem;}},set(v){mem=v;ls.set('sr-hlc',JSON.stringify(v));}};})());
 function show(id){for(const s of document.querySelectorAll('section'))s.hidden=s.id!==id;window.scrollTo(0,0);}
 function msg(el,text,kind){el.innerHTML=text?`<div class="notice ${kind||'warn'}">${text}</div>`:'';}
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,1800);}
@@ -553,7 +619,7 @@ async function analyzePage(pi){
 }
 
 function freshState(name,bytes,n){
-  return{id:'',made:Date.now(),title:name.replace(/\.pdf$/i,''),fileName:name,bytes,numPages:n,items:[],students:[],cols:{},adj:{l:0,r:0,dy:0,pad:2},sigs:{},snap:{},pin:'',skipText:'',reason:null,map:null,log:{}};
+  return{id:'',made:Date.now(),title:name.replace(/\.pdf$/i,''),fileName:name,bytes,numPages:n,items:[],students:[],cols:{},adj:{l:0,r:0,dy:0,pad:2},sigs:{},snap:{},pin:'',skipText:'',reason:null,map:null,log:{},ver:{sig:{},g:{}}};
 }
 
 async function runAuto(){
@@ -602,6 +668,7 @@ function openReview(warning){
   $('#skipText').value=S.skipText||'';$('#pinSet').value=S.pin||'';
   for(const k of ['l','r','dy','pad'])$('#o_'+k).textContent=S.adj[k];
   S.log=S.log||{};syncTotal();renderItems();renderReason();renderStudents();updateExportInfo();carryOld=null;$('#carryBox').innerHTML='';updateCarryUndo();
+  sendFile=null;$('#sendBox').innerHTML='';$('#rvMsg').dataset.handoff='';renderSync();
   const pages=pagesWithStudents();view=pages.includes(view)?view:(pages[0]??0);
   renderPreview();
 }
@@ -610,6 +677,7 @@ function renderItems(){
   $('#itemBody').innerHTML=S.items.map((it,i)=>`<tr><td class="nm"><input data-item="${i}" data-k="name" value="${esc(it.name)}"></td><td><input data-item="${i}" data-k="max" value="${esc(it.max)}" inputmode="decimal" style="width:70px"></td><td><input type="checkbox" data-item="${i}" data-k="show" ${it.show!==false?'checked':''} style="width:22px;min-height:22px"></td></tr>`).join('')||'<tr><td colspan="3" class="muted">항목 없음</td></tr>';
 }
 function renderStudents(){
+  renderSum();
   $('#stCount').textContent=`${S.students.length}명`;
   $('#stHead').innerHTML=`<tr><th>쪽</th><th>번호</th><th>이름</th>${S.items.map(it=>`<th>${esc(it.name)}</th>`).join('')}<th>서명</th><th>이유 자료</th><th>질문</th><th></th></tr>`;
   updateExportInfo();
@@ -706,7 +774,10 @@ $('#btnStudent').onclick=async()=>{
   const bar=$('#rvMsg');window.scrollTo(0,0);
   if(!S.students.length){msg(bar,'학생 명단이 비어 있습니다.','err');return;}
   if(!/^\d{4,}$/.test((S.pin||'').trim())){msg(bar,'교사 비밀번호를 숫자 4자리 이상으로 넣어 주세요. 학생 화면에서 교사 화면으로 돌아올 때 필요합니다.','err');return;}
+  if(S.handoff&&bar.dataset.handoff!=='1'){bar.dataset.handoff='1';msg(bar,`이 일람표는 ${fmtTime(S.handoff.at)}에 다른 기기로 보냈습니다. 그 기기에서 서명을 받았다면 그 기기에서 보내기를 눌러 이 기기에서 받은 파일 열기를 먼저 해 주세요. 그래도 이 기기에서 받으려면 "학생 서명 시작"을 한 번 더 누르세요. 두 기기에서 같은 학생이 서명하면 충돌로 표시되고 둘 다 남습니다.`,'warn');return;}
+  bar.dataset.handoff='';
   if(S.reason&&!(S.map||[]).some(Boolean)){msg(bar,'이유 자료와 맞춰 볼 일람표 칸이 하나도 없습니다. "일람표 칸과 이유 자료 점수 맞추기"에서 칸을 골라 주세요.','err');return;}
+  if(S.handoff){S.handoff=null;renderSync();}
   if(!await save(true)||!await lockOn()){msg(bar,'이 기기에 저장하지 못해 학생 서명을 시작할 수 없습니다.','err');return;}
   openList();
 };
@@ -1056,6 +1127,171 @@ $('#btnCarryUndo').onclick=async()=>{const b=$('#btnCarryUndo');if(b.dataset.sur
   b.dataset.sure='';b.textContent='가져온 서명 되돌리기';
   for(const st of S.students){const c=carriedOf(st);if(c&&S.sigs[st.id]){delete S.sigs[st.id];delete S.snap[st.id];delete S.log[st.id].carried;}}
   await save(true);msg($('#carryBox'),'가져온 서명을 모두 지웠습니다.','ok');renderStudents();renderPreview();updateCarryUndo();};
+
+/* ---------- 한눈에 보기 (12/4) ---------- */
+function renderSum(){
+  if(!S)return;const all=S.students,n=all.length;
+  const signed=all.filter(st=>S.sigs[st.id]);
+  const left=all.filter(st=>!S.sigs[st.id]);
+  const asked=all.filter(st=>{const L=(S.log||{})[st.id];return L&&L.asks.length&&!S.sigs[st.id];});
+  const stale=all.filter(st=>changedAfterSign(st));
+  const nc=(S.conflicts||[]).length;
+  const chips=a=>a.length?`<span class="chips">${a.map(st=>`<span class="chip">${esc(noLabel(st.no)+st.name)}</span>`).join('')}</span>`:'<span class="muted">없음</span>';
+  const pct=n?Math.round(signed.length/n*100):0;
+  $('#sumCard').innerHTML=`<div class="row between"><h2 style="margin:0">서명 ${signed.length} / ${n}명</h2><span class="muted small">${pct}%</span></div>
+    <div class="bar" role="img" aria-label="서명 ${pct}%"><i style="width:${pct}%"></i></div>
+    ${left.length&&left.length<n?`<div class="sumrow"><b>아직 안 한 학생 ${left.length}명</b>${chips(left)}</div>`:''}
+    ${asked.length?`<div class="sumrow"><b style="color:var(--warn)">질문을 남긴 학생 ${asked.length}명</b>${chips(asked)}</div>`:''}
+    ${stale.length?`<div class="sumrow"><b style="color:var(--seal)">서명 뒤 점수가 바뀐 학생 ${stale.length}명</b>${chips(stale)}</div>`:''}
+    ${nc?`<div class="sumrow"><b style="color:var(--seal)">기기 사이 충돌 ${nc}건</b><span>아래 "다른 기기와 이어서 하기"에서 확인해 주세요.</span></div>`:''}
+    ${S.handoff?`<div class="sumrow"><b style="color:var(--warn)">다른 기기로 보냄</b><span>${fmtTime(S.handoff.at)}. 그 기기에서 받은 서명을 가져오기 전까지 이 기기에서는 서명을 받지 않는 것이 좋습니다.</span></div>`:''}
+    <div class="row"><button class="ghost" id="sumSync">다른 기기와 주고받기 ↓</button>${left.length||!n?'':'<button class="ghost" id="sumExport">PDF 받기 ↓</button>'}</div>`;
+}
+
+/* ---------- 다른 기기와 이어서 하기 (12/4) ---------- */
+let sendFile=null,rcv=null;
+const nameOfDev=at=>{if(Sync.isInit(at))return'처음 올린 상태';const d=Sync.devOf(at);return d===DEV?'이 기기':((S.devs||{})[d]||'다른 기기');};
+const stName=id=>{const st=S.students.find(x=>x.id===id);return st?noLabel(st.no)+st.name:'(명단에 없는 줄)';};
+function renderSync(){
+  if(!S)return;
+  $('#devName').value=devName();$('#syncDev').textContent='이 기기: '+devName();
+  $('#handoffNote').innerHTML=S.handoff?`<div class="notice warn">${fmtTime(S.handoff.at)}에 다른 기기로 보냈습니다. 그 기기에서 서명을 받은 뒤 다시 보내 주면 "받은 파일 열기"로 합치세요.</div>`:'';
+  const lg=S.syncLog||[];$('#syncHist').hidden=!lg.length;
+  $('#syncLogList').innerHTML=lg.slice().reverse().map(x=>`<li>${fmtTime(x.at)} · ${esc(x.dir)} · ${esc(x.note||'')}</li>`).join('');
+  const C=S.conflicts||[];
+  $('#conflictBox').innerHTML=C.length?`<div class="notice err">두 기기에서 따로 바꾼 것이 ${C.length}건 있습니다. 더 나중에 바뀐 쪽을 쓰고 있습니다. 하나씩 확인해 주세요.</div>`+C.map(c=>{
+    if(c.kind==='sig'){
+      const now=S.sigs[c.key],lost=c.lose.val&&c.lose.val.img;
+      return`<div class="card" style="padding:12px"><strong>${esc(stName(c.key))}</strong>
+        <div class="cf"><figure>${now?`<img src="${now}" alt="지금 서명">`:'<p class="muted small">서명 없음</p>'}<figcaption>지금 쓰는 것 · ${esc(nameOfDev(c.winAt))} · ${Sync.isInit(c.winAt)?'':fmtTime(Sync.timeOf(c.winAt))}</figcaption></figure>
+        <figure>${lost?`<img src="${lost}" alt="다른 서명">`:'<p class="muted small">서명 없음(지운 것)</p>'}<figcaption>다른 쪽 · ${esc(nameOfDev(c.lose.at))} · ${Sync.isInit(c.lose.at)?'':fmtTime(Sync.timeOf(c.lose.at))}</figcaption></figure></div>
+        <div class="row"><button data-cf-keep="${c.id}">지금 것 쓰기</button><button data-cf-take="${c.id}">다른 쪽으로 바꾸기</button></div></div>`;}
+    return`<div class="card" style="padding:12px"><strong>${esc(Sync.GROUP_NAME[c.key]||c.key)}</strong><p class="small muted">두 기기에서 따로 고쳤습니다. 지금은 ${esc(nameOfDev(c.winAt))}에서 ${Sync.isInit(c.winAt)?'':fmtTime(Sync.timeOf(c.winAt))}에 고친 것을 씁니다. 다른 쪽은 ${esc(nameOfDev(c.lose.at))}에서 ${Sync.isInit(c.lose.at)?'':fmtTime(Sync.timeOf(c.lose.at))}에 고친 것입니다.</p>
+      <div class="row"><button data-cf-keep="${c.id}">지금 것 쓰기</button><button data-cf-take="${c.id}">다른 쪽으로 바꾸기</button></div></div>`;
+  }).join(''):'';
+}
+$('#sumCard').onclick=e=>{if(e.target.id==='sumSync')$('#syncCard').scrollIntoView({behavior:'smooth',block:'start'});if(e.target.id==='sumExport')$('#btnExport').scrollIntoView({behavior:'smooth',block:'center'});};
+$('#devName').addEventListener('change',e=>{const v=e.target.value.trim().slice(0,12);if(v)ls.set('sr-devname',v);else ls.del('sr-devname');renderSync();save();});
+$('#conflictBox').onclick=async e=>{
+  const k=e.target.closest('[data-cf-keep]'),t=e.target.closest('[data-cf-take]');if(!k&&!t)return;
+  const id=(k||t).dataset[k?'cfKeep':'cfTake'];const c=(S.conflicts||[]).find(x=>x.id===id);if(!c)return;
+  const before=JSON.stringify(S.conflicts);
+  if(t)Sync.takeLoser(S,c);else S.conflicts=S.conflicts.filter(x=>x.id!==id);
+  if(!await save(true)){S.conflicts=JSON.parse(before);msg($('#sendBox'),'저장하지 못했습니다.','err');return;}
+  if(t&&c.kind==='g'){openReview();return;}
+  renderStudents();renderSync();
+};
+function logSync(dir,note){S.syncLog=(S.syncLog||[]).concat({at:Date.now(),dir,note}).slice(-30);}
+const stamp2=t=>{const d=new Date(t);return`${pad2(d.getMonth()+1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;};
+$('#btnSend').onclick=()=>{
+  const box=$('#sendBox');
+  if(!/^\d{4,}$/.test((S.pin||'').trim())){msg(box,'먼저 아래 "교사 비밀번호"를 숫자 4자리 이상으로 넣어 주세요. 파일을 이 비밀번호로 잠급니다.','err');return;}
+  const n=S.students.filter(st=>S.sigs[st.id]).length;
+  box.innerHTML=`<div class="notice ok" style="color:var(--fg)">서명 ${n}명이 담긴 파일을 만듭니다. 받는 기기에서 이 일람표의 교사 비밀번호를 넣어야 열립니다.
+    <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sendHold" checked style="width:22px;min-height:22px"> 보낸 뒤 이 기기에서는 서명을 받지 않기 (권장: 한 번에 한 기기에서만 받기)</label></div>
+    <div class="row"><button id="sendNo">취소</button><button class="primary" id="sendMake">파일 만들기</button></div>`;
+};
+$('#sendBox').onclick=async e=>{
+  const box=$('#sendBox');
+  if(e.target.id==='sendNo'){sendFile=null;box.innerHTML='';return;}
+  if(e.target.id==='sendMake'){
+    e.target.disabled=true;e.target.textContent='만드는 중…';
+    const hold=$('#sendHold').checked;
+    try{
+      await save(true);
+      const n=S.students.filter(st=>S.sigs[st.id]).length;
+      const head={title:S.title||'',from:devName(),at:Date.now(),signed:n,total:S.students.length,sid:S.id};
+      const text=await Sync.pack(S,S.pin.trim(),head);
+      const name=`${(S.title||'일람표').replace(/[\\/:*?"<>|]/g,'')} 이어서 하기 ${stamp2(head.at)}.json`;
+      sendFile={name,text,hold,n};
+      const canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([text],name,{type:'application/json'})]}));
+      box.innerHTML=`<div class="notice ok">파일을 만들었습니다 (${Math.ceil(text.length/1024)}KB).</div>
+        <div class="row">${canShare?'<button class="primary big" id="sendShare">에어드롭으로 보내기</button>':''}<button ${canShare?'':'class="primary big"'} id="sendSave">파일로 저장</button><button class="ghost" id="sendNo">취소</button></div>
+        <p class="muted small">${canShare?'에어드롭 목록에서 받을 기기를 고르세요. ':''}파일로 저장했다면 파일 앱에서 그 파일을 에어드롭으로 보내세요. 메일·메신저로 보내지 마세요.</p>`;
+    }catch(err){console.error(err);msg(box,'파일을 만들지 못했습니다. ('+esc(err.message)+')','err');}
+    return;
+  }
+  if((e.target.id==='sendShare'||e.target.id==='sendSave')&&sendFile){
+    const f=sendFile;
+    if(e.target.id==='sendShare'){
+      try{await navigator.share({files:[new File([f.text],f.name,{type:'application/json'})]});}
+      catch(err){if(err&&err.name==='AbortError'){msg(box,'보내기를 취소했습니다. 다시 보내려면 보내기를 누르세요.','warn');sendFile=null;return;}
+        console.error(err);msg(box,'공유 창을 열지 못했습니다. "파일로 저장"을 써 주세요.','err');return;}
+    }else{
+      const url=URL.createObjectURL(new Blob([f.text],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    if(f.hold)S.handoff={at:Date.now()};
+    logSync('보냄',`서명 ${f.n}명${f.hold?' · 이 기기는 서명 멈춤':''}`);await save(true);
+    sendFile=null;box.innerHTML=`<div class="notice ok">보냈습니다. 받는 기기에서 "받은 파일 열기"를 누르세요.</div>`;renderSync();renderSum();
+  }
+};
+/* 받기 */
+const openRecv=()=>gated(()=>{$('#syncFile').value='';$('#syncFile').click();});
+$('#btnRecv').onclick=openRecv;$('#btnRecvStart').onclick=openRecv;
+$('#syncFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  let text='';try{text=await f.text();}catch(err){}
+  const p=Sync.peek(text);
+  $('#rcvMsg').innerHTML='';$('#rcvPin').value='';$('#rcvOk').disabled=false;$('#rcvOk').hidden=false;$('#rcvPinWrap').hidden=false;
+  if(p.err){rcv=null;$('#rcvHead').innerHTML='';msg($('#rcvMsg'),esc(p.err),'err');$('#rcvOk').hidden=true;$('#rcvPinWrap').hidden=true;$('#rcvModal').hidden=false;return;}
+  rcv=p;const h=p.head;
+  const local=await DB.get('sess:'+h.sid);
+  $('#rcvHead').innerHTML=`<p><strong>${esc(h.title)}</strong></p><p class="muted">${esc(h.from||'다른 기기')}에서 ${fmtTime(h.at)}에 보냄 · 서명 ${h.signed} / ${h.total}명</p>
+    <p class="notice ${local?'ok':'warn'}" style="margin-top:8px">${local?'이 기기에 같은 일람표가 있습니다. 두 기기의 서명을 합칩니다.':'이 기기에는 없는 일람표입니다. 새로 저장합니다.'}</p>`;
+  $('#rcvModal').hidden=false;setTimeout(()=>$('#rcvPin').focus(),50);
+};
+$('#rcvCancel').onclick=()=>{rcv=null;$('#rcvModal').hidden=true;};
+$('#rcvPin').addEventListener('keydown',e=>{if(e.key==='Enter')$('#rcvOk').click();});
+$('#rcvOk').onclick=async()=>{
+  const cur=rcv;if(!cur)return;const out=$('#rcvMsg');
+  const wait=Math.ceil((fail.until-Date.now())/1000);
+  if(wait>0){msg(out,`${wait}초 뒤에 다시 눌러 주세요.`,'err');return;}
+  const pin=$('#rcvPin').value.trim();if(!pin){msg(out,'비밀번호를 넣어 주세요.','err');return;}
+  $('#rcvOk').disabled=true;msg(out,'여는 중입니다…','ok');
+  const r=await Sync.unpack(cur.file,pin);
+  $('#rcvOk').disabled=false;
+  if(r.err){fail.n++;if(fail.n>=3)fail.until=Date.now()+30000;ls.set('sr-fail',JSON.stringify(fail));
+    msg(out,fail.n>=3?'비밀번호가 맞지 않거나 파일이 상했습니다. 30초 뒤에 다시 해 주세요.':'비밀번호가 맞지 않거나 파일이 상했습니다. 보낸 기기에서 쓰던 이 일람표의 교사 비밀번호를 넣어 주세요.','err');return;}
+  fail={n:0,until:0};ls.set('sr-fail',JSON.stringify(fail));
+  if(rcv!==cur)return; // 여는 동안 창을 닫았다
+  try{await applyRecv(r.S,cur.head);}catch(err){console.error(err);msg(out,'합치지 못했습니다. 이 기기 자료는 그대로입니다. ('+esc(err.message)+')','err');return;}
+  rcv=null;$('#rcvModal').hidden=true;
+};
+async function applyRecv(R,head){
+  if(S&&S.id===R.id&&!await save(true))throw new Error('지금 일람표를 이 기기에 먼저 저장하지 못했습니다');
+  const local=await DB.get('sess:'+R.id);
+  const from=head.from||'다른 기기';
+  if(!local){
+    const prevS=S;R.conflicts=[];R.syncLog=[];R.handoff=null;S=R;S.adj=S.adj||{l:0,r:0,dy:0,pad:2};S.log=S.log||{};S.snap=S.snap||{};
+    for(const v of [...Object.values((S.ver||{}).sig||{}),...Object.values((S.ver||{}).g||{})])CLOCK.observe(v.at);
+    logSync('받음',`${from}에서 · 새 일람표 · 서명 ${head.signed}명`);
+    if(!await save(true)){S=prevS;throw new Error('이 기기에 저장하지 못했습니다');}
+    await openPdf(S.bytes);openReview();msg($('#rvMsg'),esc(`${from}에서 받은 일람표를 새로 저장했습니다. 서명 ${S.students.filter(st=>S.sigs[st.id]).length}명. 이제 이 기기에서 이어서 받을 수 있습니다.`),'ok');return;
+  }
+  const L=local;L.adj=L.adj||{l:0,r:0,dy:0,pad:2};L.log=L.log||{};L.snap=L.snap||{};
+  Sync.stamp(L,CLOCK);
+  const keep=JSON.stringify(Object.assign({},L,{bytes:null}));
+  const rep=Sync.merge(L,R,CLOCK);
+  if(rep.changed)L.handoff=null; // 옛 파일·같은 파일로는 멈춤을 풀지 않는다
+  const nm=ids=>ids.map(stNameIn(L)).join(', ');
+  const parts=[];
+  if(rep.added.length)parts.push(`새로 들어온 서명 ${rep.added.length}명(${nm(rep.added)})`);
+  if(rep.replaced.length)parts.push(`다시 받은 서명으로 바뀜 ${rep.replaced.length}명(${nm(rep.replaced)})`);
+  if(rep.removed.length)parts.push(`다른 기기에서 지운 서명 ${rep.removed.length}명(${nm(rep.removed)})`);
+  if(rep.groups.length)parts.push(`바뀐 설정: ${rep.groups.map(g=>Sync.GROUP_NAME[g]).join(', ')}`);
+  if(rep.logs)parts.push(`확인 기록 ${rep.logs}명분 합침`);
+  const nc=rep.conflicts.length+rep.groupConflicts.length;
+  logSync('받음',`${from}에서 · ${parts.length||nc?[...parts.map(p=>p.replace(/\(.*?\)/g,'')),nc?`충돌 ${nc}건`:''].filter(Boolean).join(' · '):'바뀐 것 없음'}`);
+  S=L;
+  if(!await save(true)){S=Object.assign(JSON.parse(keep),{bytes:L.bytes});throw new Error('이 기기에 저장하지 못했습니다');}
+  await openPdf(S.bytes);
+  openReview();
+  const text=!rep.changed?'바뀐 것이 없습니다. 이미 합친 파일이거나 이 기기에 더 새 내용이 있습니다.':
+    `${from}에서 받은 파일을 합쳤습니다. `+parts.join('. ')+(parts.length?'.':'')+(nc?` 두 기기에서 따로 바꾼 것 ${nc}건은 아래 "다른 기기와 이어서 하기"에서 확인해 주세요.`:'');
+  msg($('#rvMsg'),esc(text),nc?'warn':'ok');
+}
+const stNameIn=T=>id=>{const st=T.students.find(x=>x.id===id);return st?noLabel(st.no)+st.name:'?';};
 
 /* ---------- 내보내기 ---------- */
 function updateExportInfo(){
