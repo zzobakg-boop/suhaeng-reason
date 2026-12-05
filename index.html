@@ -1282,8 +1282,8 @@ async function applyRecv(R,head){
   if(rep.groups.length)parts.push(`바뀐 설정: ${rep.groups.map(g=>Sync.GROUP_NAME[g]).join(', ')}`);
   if(rep.logs)parts.push(`확인 기록 ${rep.logs}명분 합침`);
   const nc=rep.conflicts.length+rep.groupConflicts.length;
+  S=L; // 받음 기록은 합친 쪽(L)에 남긴다
   logSync('받음',`${from}에서 · ${parts.length||nc?[...parts.map(p=>p.replace(/\(.*?\)/g,'')),nc?`충돌 ${nc}건`:''].filter(Boolean).join(' · '):'바뀐 것 없음'}`);
-  S=L;
   if(!await save(true)){S=Object.assign(JSON.parse(keep),{bytes:L.bytes});throw new Error('이 기기에 저장하지 못했습니다');}
   await openPdf(S.bytes);
   openReview();
