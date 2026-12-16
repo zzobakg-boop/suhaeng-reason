@@ -351,6 +351,17 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
         <div class="row between"><button id="askCancel">취소</button><button class="primary big" id="askOk">질문 남기기</button></div>
       </div>
     </div>
+    <!-- 옮긴 포트폴리오 서명: 서술 점수만 보고 '확인했어요' (12/17) -->
+    <div class="card" id="sgOkCard" hidden>
+      <h2 id="okTitle"></h2>
+      <p class="muted small" id="okNote"></p>
+      <div id="okErr" class="notice err" hidden>저장되지 않았어요. 선생님께 알려 주세요.</div>
+      <div class="row between"><button class="big" id="okAsk">질문 있어요</button><button class="primary big" id="okYes">확인했어요</button></div>
+      <div id="okAskBox" hidden style="display:flex;flex-direction:column;gap:8px">
+        <label class="field">궁금한 점 (안 써도 됩니다)<textarea id="okAskText" maxlength="300"></textarea></label>
+        <div class="row between"><button id="okAskCancel">취소</button><button class="primary big" id="okAskOk">질문 남기기</button></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -681,7 +692,7 @@ function renderStudents(){
   $('#stCount').textContent=`${S.students.length}명`;
   $('#stHead').innerHTML=`<tr><th>쪽</th><th>번호</th><th>이름</th>${S.items.map(it=>`<th>${esc(it.name)}</th>`).join('')}<th>서명</th><th>이유 자료</th><th>질문</th><th></th></tr>`;
   updateExportInfo();
-  $('#stBody').innerHTML=S.students.map((s,i)=>`<tr><td>${s.page+1}</td><td><input data-st="${i}" data-k="no" value="${esc(s.no)}" style="width:56px"></td><td class="nm"><input data-st="${i}" data-k="name" value="${esc(s.name)}"></td>${s.scores.map((v,j)=>`<td><input data-st="${i}" data-k="sc" data-j="${j}" value="${esc(v)}"></td>`).join('')}<td>${S.sigs[s.id]?'<span style="color:var(--ok)">완료</span>'+(carriedOf(s)?' <span class="tag ok">옮김</span>':'')+(changedAfterSign(s)?' <span class="tag bad">서명 뒤 점수 바뀜</span>':''):'<span class="muted">-</span>'}</td><td>${dataTag(s)}</td><td>${askTag(s)}</td><td><button class="x" data-del="${i}" aria-label="삭제">✕</button></td></tr>`).join('');
+  $('#stBody').innerHTML=S.students.map((s,i)=>`<tr><td>${s.page+1}</td><td><input data-st="${i}" data-k="no" value="${esc(s.no)}" style="width:56px"></td><td class="nm"><input data-st="${i}" data-k="name" value="${esc(s.name)}"></td>${s.scores.map((v,j)=>`<td><input data-st="${i}" data-k="sc" data-j="${j}" value="${esc(v)}"></td>`).join('')}<td>${S.sigs[s.id]?'<span style="color:var(--ok)">완료</span>'+(carriedOf(s)?' <span class="tag ok">옮김</span>'+(carriedOf(s).pfOnly?(okPending(s)?' <span class="tag bad">서술 확인 남음</span>':' <span class="tag ok">서술 확인</span>'):''):'')+(changedAfterSign(s)?' <span class="tag bad">서명 뒤 점수 바뀜</span>':''):'<span class="muted">-</span>'}</td><td>${dataTag(s)}</td><td>${askTag(s)}</td><td><button class="x" data-del="${i}" aria-label="삭제">✕</button></td></tr>`).join('');
 }
 document.addEventListener('input',e=>{
   const t=e.target;if(!S)return;
@@ -766,9 +777,9 @@ async function keepAwake(){try{wakeLock=await navigator.wakeLock?.request('scree
 function openList(){
   clearTimeout(idleT);clearSignView();
   show('scr-list');keepAwake();
-  const done=S.students.filter(s=>S.sigs[s.id]).length;
-  $('#listProg').textContent=`서명 ${done}명 / 전체 ${S.students.length}명`;
-  $('#slist').innerHTML=S.students.map((s,i)=>`<button class="sbtn ${S.sigs[s.id]?'done':''}" data-pick="${i}"><span class="no"></span><span class="nm">${esc(s.name)}</span></button>`).join('');
+  const done=S.students.filter(s=>S.sigs[s.id]&&!okPending(s)).length,pend=S.students.filter(okPending).length;
+  $('#listProg').textContent=`서명 ${done}명 / 전체 ${S.students.length}명`+(pend?` · 서술형 확인 남음 ${pend}명`:'');
+  $('#slist').innerHTML=S.students.map((s,i)=>`<button class="sbtn ${S.sigs[s.id]&&!okPending(s)?'done':''}" data-pick="${i}"><span class="no"></span><span class="nm">${esc(s.name)}</span></button>`).join('');
 }
 $('#btnStudent').onclick=async()=>{
   const bar=$('#rvMsg');window.scrollTo(0,0);
@@ -782,8 +793,8 @@ $('#btnStudent').onclick=async()=>{
   openList();
 };
 $('#slist').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;const st=S.students[+b.dataset.pick];
-  const go=()=>{current=st;$('#cfWho').textContent=st.name;$('#cfNum').value='';$('#cfErr').hidden=true;$('#cfNote').hidden=!S.sigs[st.id];show('scr-confirm');setTimeout(()=>$('#cfNum').focus(),50);};
-  if(S.sigs[st.id])askPin(go);else go();};
+  const go=()=>{current=st;$('#cfWho').textContent=st.name;$('#cfNum').value='';$('#cfErr').hidden=true;$('#cfNote').hidden=!S.sigs[st.id]||okPending(st);show('scr-confirm');setTimeout(()=>$('#cfNum').focus(),50);};
+  if(S.sigs[st.id]&&!okPending(st))askPin(go);else go();};
 $('#cfNo').onclick=()=>{current=null;openList();};
 let cfFail=0;
 $('#cfYes').onclick=()=>{
@@ -802,6 +813,7 @@ for(const t of ['pointerdown','keydown','touchstart','scroll'])document.addEvent
 function clearSignView(){
   $('#sgReason').innerHTML='';$('#sgScores').innerHTML='';$('#sgWho').textContent='';
   const bad=$('#sgBad');bad.hidden=true;bad.textContent='';$('#padNote').hidden=true;$('#sgErr').hidden=true;$('#askBox').hidden=true;
+  $('#sgOkCard').hidden=true;$('#okAskBox').hidden=true;$('#okErr').hidden=true;
 }
 function openSign(){
   clearSignView();show('scr-sign');$('#sgPadCard').hidden=true;
@@ -809,14 +821,16 @@ function openSign(){
     const ck=checkStudent(current);const bad=ck.state==='bad';
     const rows=S.items.map((it,i)=>({it,v:current.scores[i]})).filter(r=>r.it.show!==false);
     const scoresHtml=rows.map(r=>`<div class="sc"><span class="it">${esc(r.it.name)}</span><span class="val">${esc(fmtNum(r.v)||'-')}${r.it.max?` <small>/ ${esc(fmtNum(r.it.max))}</small>`:''}</span></div>`).join('')||'<p class="muted">표시할 항목이 없습니다.</p>';
-    const reasonHtml=ck.state==='ok'?reasonHTML(ck.r):'';
+    const okMode=!bad&&okPending(current);
+    const reasonHtml=ck.state!=='ok'?'':okMode?okHTML(ck.r):reasonHTML(ck.r);
     $('#sgWho').textContent=noLabel(current.no)+current.name;
     $('#sgScores').innerHTML=scoresHtml;$('#sgReason').innerHTML=reasonHtml;
     $('#sgScoresTitle').textContent=ck.state==='ok'?'나이스 일람표에 들어간 내 점수':'내 점수';
     $('#sgBad').hidden=!bad;
     if(bad)$('#sgBad').textContent='이 화면의 점수 자료가 서로 맞지 않아 지금은 서명할 수 없습니다. 선생님께 말씀해 주세요.';
-    $('#sgPadCard').hidden=bad;
-    if(!bad){const L=logOf(current);L.views.push(Date.now());save();setupPad();}
+    $('#sgPadCard').hidden=bad||okMode;
+    if(okMode){const T=(S.reason.portfolio||{}).pfOnly||{};$('#okTitle').textContent=T.okTitle||'점수를 확인했으면 "확인했어요"를 눌러 주세요';$('#okNote').textContent=T.okNote||'';$('#sgOkCard').hidden=false;}
+    if(!bad){const L=logOf(current);L.views.push(Date.now());save();if(!okMode)setupPad();}
   }catch(e){
     console.error(e);clearSignView();$('#sgPadCard').hidden=true;
     $('#sgBad').textContent='화면을 만들지 못했습니다. 선생님께 알려 주세요.';$('#sgBad').hidden=false;
@@ -921,7 +935,7 @@ function checkStudent(st){
   if(!map.some(Boolean))return{state:'bad',why:'맞춰 볼 일람표 칸이 정해지지 않았습니다'};
   const probs=[];let compared=0;
   S.items.forEach((it,i)=>{const k=map[i];if(!k)return;
-    if(r.noWriting&&k!=='pf'&&!(r.absentZero&&k==='total'))return;   // 서술형 기록이 없는 학생: 서술 칸은 맞춰 보지 않는다. 미응시 0점 확정이면 서술 합계 0만 맞춰 본다
+    if((r.noWriting||r.pfOnly)&&k!=='pf'&&!(r.absentZero&&k==='total'))return;   // 서술형 기록이 없는 학생·포트폴리오만 단계(pfOnly, 12/17): 서술 칸은 맞춰 보지 않고 나이스 점수만 보인다. 미응시 0점 확정이면 서술 합계 0만 맞춰 본다
     compared++;
     const want=k==='pf'?(r.pf?r.pf.score:null):k==='total'?r.total:(r.parts[k]?r.parts[k].score:null);
     const txt=String(st.scores[i]??'').replace(/(\d),(\d)/g,'$1.$2').replace(/[^\d.]/g,'');
@@ -937,6 +951,11 @@ function snapOf(st){
   const r=reasonRow(st);
   return{sc:st.scores.map(v=>String(v??'').trim()),rs:r?{t:r.total,p:Object.fromEntries(Object.entries(r.parts||{}).map(([k,v])=>[k,v&&v.score])),...(r.pf?{f:r.pf.score}:{})}:null};
 }
+// 포트폴리오만 단계(12/17): 일람표에 이유 자료와 맞춰 보지 않는 칸(서술)에 점수가 있으면 '서술 점수가 들어온 일람표'
+function writingShown(st){if(!st)return false;const map=S.map||[];return S.items.some((it,i)=>it.show!==false&&!map[i]&&!isTotalName(it.name)&&/\d/.test(String(st.scores[i]??'')));}
+// 옮긴 포트폴리오 서명인데 서술 점수 '확인했어요'를 아직 안 누른 학생
+function okPending(st){const c=S.sigs[st.id]&&carriedOf(st);if(!c||!c.pfOnly)return false;const L=(S.log||{})[st.id];return!(L&&L.oks&&L.oks.length);}
+const lastOk=st=>{const L=(S.log||{})[st.id];return L&&L.oks&&L.oks.length?L.oks[L.oks.length-1]:null;};
 function changedAfterSign(st){const sn=(S.snap||{})[st.id];return!!(sn&&S.sigs[st.id]&&JSON.stringify(sn)!==JSON.stringify(snapOf(st)));}
 function renderReason(){
   const R=S.reason;
@@ -988,13 +1007,27 @@ function reasonHTML(r){
     ${x.next&&x.next.length?`<div class="next"><strong>다음에는</strong><ul>${x.next.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`:''}
     ${x.note?`<p class="tnote">선생님 한마디: ${esc(x.note)}</p>`:''}</div>`;}).join('');
   const legend=R.parts.some(p=>r.parts[p.key]&&r.parts[p.key].checks&&r.parts[p.key].checks.length)?'<p class="small muted">○ 채웠어요 · △ 일부만 보였어요 · ✕ 빠졌거나 기준에 못 미쳤어요</p>':'';
-  const nwText=r.absentZero&&R.portfolio&&R.portfolio.absentZero?R.portfolio.absentZero:(R.portfolio&&R.portfolio.noWriting);
+  const nwText=r.pfOnly&&R.portfolio&&R.portfolio.pfOnly?(writingShown(current)?R.portfolio.pfOnly.writing:R.portfolio.pfOnly.now):r.absentZero&&R.portfolio&&R.portfolio.absentZero?R.portfolio.absentZero:(R.portfolio&&R.portfolio.noWriting);
   // 교사가 정한 점수(응시 조건, 11/27): 서술 칸은 점수만, 표시·관계없어요 안내 대신 한 줄
-  const nw=r.teacherSet&&R.teacherSet?`<div class="card"><p class="lvl">${esc(R.teacherSet)}</p></div>`:(r.noWriting&&nwText?`<div class="card"><p class="lvl">${esc(nwText)}</p></div>`:'');
+  const nw=r.teacherSet&&R.teacherSet?`<div class="card"><p class="lvl">${esc(R.teacherSet)}</p></div>`:((r.noWriting||r.pfOnly)&&nwText?`<div class="card"><p class="lvl">${esc(nwText)}</p></div>`:'');
   const head=`${legend}${R.unrelated&&!r.noWriting&&!r.teacherSet?`<p class="notice ok">${esc(R.unrelated)}</p>`:''}`;
   if(R.portfolio&&r.pf)return`<div class="card"><h2>내 점수와 그 이유</h2></div>`+pfHTML(r)+nw+(head&&parts?`<div class="card">${head}</div>`:'')+parts;
   return`<div class="card"><h2>내 점수와 그 이유</h2>${head}</div>`+nw+parts;
 }
+// 옮긴 포트폴리오 서명 학생: 포트폴리오는 이미 확인했다는 한 줄 + 포트폴리오 점수 + 서술 안내. 점수 칸은 아래 '나이스 일람표에 들어간 내 점수'
+function okHTML(r){
+  const P=S.reason.portfolio||{},T=P.pfOnly||{},c=carriedOf(current)||{};
+  const d=c.signedAt?new Date(c.signedAt):null,date=d?`${d.getMonth()+1}월 ${d.getDate()}일`:'지난번';
+  return`<div class="card"><h2>오늘은 서술형 점수를 확인해요</h2><p class="lvl">${esc((T.later||'포트폴리오 점수는 {date}에 확인하고 서명했어요.').replace('{date}',date))}</p>`+
+    (r.pf?`<p class="small muted">${esc(P.title||'포트폴리오')} ${esc(fmtNum(r.pf.score))}점 / ${esc(P.max)}점</p>`:'')+
+    `<p class="notice ok">${esc(T.writing||'')}</p></div>`;
+}
+$('#okYes').onclick=async()=>{const L=logOf(current);L.oks=(L.oks||[]).concat([Date.now()]);
+  if(!await save(true)){L.oks.pop();$('#okErr').hidden=false;return;}
+  current=null;toast('확인했어요. 고마워요');openList();};
+$('#okAsk').onclick=()=>{$('#okAskBox').hidden=false;$('#okAskText').value='';setTimeout(()=>$('#okAskText').focus(),50);};
+$('#okAskCancel').onclick=()=>{$('#okAskBox').hidden=true;};
+$('#okAskOk').onclick=async()=>{const L=logOf(current);L.asks.push({at:Date.now(),text:$('#okAskText').value.trim()});if(!await save(true)){L.asks.pop();$('#okErr').hidden=false;return;}current=null;toast('질문을 남겼습니다. 선생님이 다시 불러 줄 거예요');openList();};
 $('#rsFile').onchange=async e=>{
   const f=e.target.files[0];if(!f||!S)return;
   try{S.reason=parseReason(await f.text());autoMap();await save(true);renderReason();toast('이유 자료를 올렸습니다');}
@@ -1009,9 +1042,9 @@ $('#askCancel').onclick=()=>{$('#askBox').hidden=true;};
 $('#askOk').onclick=async()=>{const L=logOf(current);L.asks.push({at:Date.now(),text:$('#askText').value.trim()});if(!await save(true)){L.asks.pop();$('#sgErr').hidden=false;return;}current=null;toast('질문을 남겼습니다. 선생님이 다시 불러 줄 거예요');openList();};
 const csvCell=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return/[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
 $('#btnLog').onclick=()=>{
-  const head=['번호','이름',...S.items.map(it=>it.name),'점수 맞춤','다른 까닭','이유 처음 본 시각','서명','서명 시각','질문 횟수','질문 시각','질문 내용','서명 뒤 점수 바뀜','옮긴 서명(원 서명 날짜)'];
+  const head=['번호','이름',...S.items.map(it=>it.name),'점수 맞춤','다른 까닭','이유 처음 본 시각','서명','서명 시각','질문 횟수','질문 시각','질문 내용','서명 뒤 점수 바뀜','옮긴 서명(원 서명 날짜)','서술형 확인 시각'];
   const rows=S.students.map(st=>{const c=checkStudent(st);const L=(S.log||{})[st.id]||{views:[],signs:[],asks:[]};
-    return[st.no,st.name,...st.scores,c.state==='none'?'이유 자료 없음':c.state==='ok'?'맞음':'다름',c.why||'',fmtTime(L.views[0]),S.sigs[st.id]?'완료':'없음',fmtTime(L.signs[L.signs.length-1]),L.asks.length,L.asks.map(a=>fmtTime(a.at)).join(' / '),L.asks.map(a=>a.text).filter(Boolean).join(' / '),changedAfterSign(st)?'예':'',carryText(st)];});
+    return[st.no,st.name,...st.scores,c.state==='none'?'이유 자료 없음':c.state==='ok'?'맞음':'다름',c.why||'',fmtTime(L.views[0]),S.sigs[st.id]?'완료':'없음',fmtTime(L.signs[L.signs.length-1]),L.asks.length,L.asks.map(a=>fmtTime(a.at)).join(' / '),L.asks.map(a=>a.text).filter(Boolean).join(' / '),changedAfterSign(st)?'예':'',carryText(st),fmtTime(lastOk(st))];});
   const csv='﻿'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const a=document.createElement('a');a.href=url;a.download=(S.title||S.fileName.replace(/\.pdf$/i,''))+'_확인기록.csv';document.body.appendChild(a);a.click();a.remove();
@@ -1031,12 +1064,13 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}c
 // 학생이 실제로 본 점수·이유가 새 일람표와 똑같을 때만 서명을 잇는다. 옮긴 사실은 기록·CSV·PDF 꼬리에 남긴다.
 const keyOf=st=>digits(st.no)+'|'+norm(st.name);
 function carriedOf(st){const L=(S.log||{})[st.id];return L&&L.carried||null;}
-function carryText(st){const c=S.sigs[st.id]&&carriedOf(st);return c?`옮김 (원 서명 ${fmtTime(c.signedAt)||'시각 없음'} · 옮긴 날 ${fmtTime(c.at)} · ${c.fromTitle}${c.changed?` · 서명 뒤 점수 바뀜: ${(c.oldScores||[]).map(v=>String(v??'').trim()||'-').join('/')} → ${st.scores.map(v=>String(v??'').trim()||'-').join('/')}`:''})`:'';}
+function carryText(st){const c=S.sigs[st.id]&&carriedOf(st);return c?`옮김 (${c.pfOnly?'포트폴리오만 확인한 서명 · ':''}원 서명 ${fmtTime(c.signedAt)||'시각 없음'} · 옮긴 날 ${fmtTime(c.at)} · ${c.fromTitle}${c.pfOnly?` · 서술형 확인 ${fmtTime(lastOk(st))||'아직'}`:''}${c.changed?` · 서명 뒤 점수 바뀜: ${(c.oldScores||[]).map(v=>String(v??'').trim()||'-').join('/')} → ${st.scores.map(v=>String(v??'').trim()||'-').join('/')}`:''})`:'';}
 function carryFooter(list){
   const ds=list.map(st=>carriedOf(st).signedAt).filter(Boolean).sort((a,b)=>a-b);const d=t=>fmtTime(t).slice(0,10);
   const from=[...new Set(list.map(st=>carriedOf(st).fromTitle))].join(', ');
   const ch=list.filter(st=>carriedOf(st).changed);
-  return`서명 ${list.length}명은 이전 일람표(${from}, 원 서명 ${ds.length?d(ds[0])+(d(ds[0])!==d(ds[ds.length-1])?'~'+d(ds[ds.length-1]):''):'날짜 없음'})에서 옮겨 왔습니다${ch.length?`. 그 가운데 ${ch.length}명(${ch.map(st=>noLabel(st.no).trim()).join(', ')})은 서명한 뒤 점수가 바뀌었습니다`:'. 점수·이유는 서명할 때와 같습니다'}. 옮긴 날 ${d(Math.max(...list.map(st=>carriedOf(st).at)))}.`;
+  const pf=list.filter(st=>carriedOf(st).pfOnly),pfLeft=pf.filter(okPending).length;
+  return`서명 ${list.length}명은 이전 일람표(${from}, 원 서명 ${ds.length?d(ds[0])+(d(ds[0])!==d(ds[ds.length-1])?'~'+d(ds[ds.length-1]):''):'날짜 없음'})에서 옮겨 왔습니다${pf.length?`. ${pf.length===list.length?'모두':`그 가운데 ${pf.length}명은`} 포트폴리오 점수만 보고 한 서명이고, 서술형 점수는 학생이 이 앱에서 확인함 ${pf.length-pfLeft}명${pfLeft?`, 확인 전 ${pfLeft}명`:''}`:''}${ch.length?`. 그 가운데 ${ch.length}명(${ch.map(st=>noLabel(st.no).trim()).join(', ')})은 서명한 뒤 점수가 바뀌었습니다`:(pf.length?'':'. 점수·이유는 서명할 때와 같습니다')}. 옮긴 날 ${d(Math.max(...list.map(st=>carriedOf(st).at)))}.`;
 }
 function textCanvas(text,w,h){
   const cv=document.createElement('canvas');cv.width=Math.max(4,Math.round(w));cv.height=Math.max(4,Math.round(h));const g=cv.getContext('2d');
@@ -1060,16 +1094,26 @@ async function drawCarryNote(doc,list){
 function carryPlan(old){
   const oldBy=new Map();for(const o of old.students)oldBy.set(keyOf(o),o);
   const newKeys=new Set(S.students.map(keyOf));
-  const plan={move:[],changed:[],changedPairs:[],unsignedOld:[],already:[],onlyNew:[],onlyOld:old.students.filter(o=>!newKeys.has(keyOf(o)))};
+  const plan={move:[],pfMove:[],changed:[],changedPairs:[],unsignedOld:[],already:[],onlyNew:[],onlyOld:old.students.filter(o=>!newKeys.has(keyOf(o)))};
   for(const st of S.students){
     const o=oldBy.get(keyOf(st));
     if(!o){plan.onlyNew.push(st);continue;}
     if(!old.sigs[o.id]){plan.unsignedOld.push(st);continue;}
     if(S.sigs[st.id]){plan.already.push(st);continue;}
     const sn=(old.snap||{})[o.id];
-    if(sn&&JSON.stringify(sn)===JSON.stringify(snapOf(st)))plan.move.push({st,o});else{plan.changed.push(st);plan.changedPairs.push({st,o});}
+    if(sn&&JSON.stringify(sn)===JSON.stringify(snapOf(st)))plan.move.push({st,o});else if(pfSame(old,o,st))plan.pfMove.push({st,o});else{plan.changed.push(st);plan.changedPairs.push({st,o});}
   }
   return plan;
+}
+// 이전 일람표가 포트폴리오만 단계(이유 자료 stage 'pf')였고, 포트폴리오 점수가 이유 자료·일람표 칸 모두 그대로면 포트폴리오 서명을 옮긴다(12/17)
+function pfSame(old,o,st){
+  if(!(old.reason&&old.reason.stage==='pf'))return false;
+  const sn=(old.snap||{})[o.id],r=reasonRow(st);if(!sn||!sn.rs||!r||!r.pf)return false;
+  if(checkStudent(st).state!=='ok')return false;
+  const oi=(old.map||[]).indexOf('pf'),ni=(S.map||[]).indexOf('pf');if(oi<0||ni<0)return false;
+  const num=v=>{const t=String(v??'').replace(/(\d),(\d)/g,'$1.$2').replace(/[^\d.]/g,'');return t?parseFloat(t):NaN;};
+  const a=num((sn.sc||[])[oi]),b=num(st.scores[ni]);
+  return sn.rs.f===r.pf.score&&!isNaN(a)&&a===b;
 }
 const nameList=a=>a.map(st=>esc(noLabel(st.no)+st.name)).join(', ');
 let carryOld=null;
@@ -1094,14 +1138,15 @@ $('#carryBox').onclick=async e=>{
       let h='';
       if(norm(old.title)!==norm(S.title))h+=`<div class="notice err">제목이 다른 일람표입니다. 이전 "${esc(old.title)}" → 지금 "${esc(S.title)}". 같은 반인지 꼭 확인해 주세요. 번호·이름·점수가 모두 같은 학생만 가져옵니다.</div>`;
       if(old.reason&&!S.reason)h+='<div class="notice err">이전 일람표에는 이유 자료가 있는데 이 일람표에는 없습니다. 이유 자료를 먼저 올려야 점수를 맞춰 볼 수 있습니다.</div>';
-      h+=`<div class="notice ${P.move.length?'ok':'warn'}">서명을 가져올 학생 <strong>${P.move.length}명</strong>${P.move.length?': '+nameList(P.move.map(x=>x.st)):''}</div>`;
+      if(P.move.length||!P.pfMove.length)h+=`<div class="notice ${P.move.length?'ok':'warn'}">점수·이유가 그대로라 서명을 가져올 학생 <strong>${P.move.length}명</strong>${P.move.length?': '+nameList(P.move.map(x=>x.st)):''}</div>`;
       // 12/3 천대현: 같은 반이면 점수가 바뀐 학생 서명도 가져올 수 있게. 고르면 '서명 뒤 점수 바뀜'으로 계속 표시된다.
+      if(P.pfMove.length)h+=`<div class="notice ok">포트폴리오 점수가 그대로라 포트폴리오 서명을 옮길 학생 <strong>${P.pfMove.length}명</strong>: ${nameList(P.pfMove.map(x=>x.st))}<br><span class="small">이 학생들은 학생 화면에서 서술형 점수만 보고 "확인했어요"를 누르면 끝납니다. 다시 서명하지 않습니다.</span></div>`;
       if(P.changed.length)h+=`<div class="notice warn">점수나 이유 자료가 바뀐 학생 ${P.changed.length}명: ${nameList(P.changed)}<br><label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="carryChanged" style="width:22px;min-height:22px"> 이 학생들 서명도 가져오기 (학생은 바뀌기 전 점수를 보고 서명했습니다. 명단·확인 기록·PDF에 "서명 뒤 점수 바뀜"으로 남습니다)</label></div>`;
       if(P.unsignedOld.length)h+=`<p class="small">이전에도 서명하지 않은 학생 ${P.unsignedOld.length}명: ${nameList(P.unsignedOld)}</p>`;
       if(P.already.length)h+=`<p class="small">이 일람표에 이미 서명이 있어 그대로 두는 학생 ${P.already.length}명: ${nameList(P.already)}</p>`;
       if(P.onlyOld.length)h+=`<p class="small" style="color:var(--seal)">이전 일람표에만 있는 학생 ${P.onlyOld.length}명: ${nameList(P.onlyOld)}</p>`;
       if(P.onlyNew.length)h+=`<p class="small" style="color:var(--seal)">이 일람표에만 있는 학생 ${P.onlyNew.length}명: ${nameList(P.onlyNew)}</p>`;
-      h+=`<div class="row"><button id="carryNo">취소</button><button class="primary" id="carryGo" data-n="${P.move.length}" data-c="${P.changed.length}" ${P.move.length?'':'hidden'}>${P.move.length}명 서명 가져오기</button></div>`;
+      h+=`<div class="row"><button id="carryNo">취소</button><button class="primary" id="carryGo" data-n="${P.move.length+P.pfMove.length}" data-c="${P.changed.length}" ${P.move.length+P.pfMove.length?'':'hidden'}>${P.move.length+P.pfMove.length}명 서명 가져오기</button></div>`;
       box.innerHTML=h;
     },v=>v===String(old.pin).trim());
     return;
@@ -1109,16 +1154,16 @@ $('#carryBox').onclick=async e=>{
   if(go&&carryOld){
     const old=carryOld,P=carryPlan(old),now=Date.now(),done=[];
     const withCh=!!($('#carryChanged')&&$('#carryChanged').checked);
-    for(const{st,o}of P.move.concat(withCh?P.changedPairs:[])){
-      const OL=(old.log||{})[o.id]||{signs:[]};const L=logOf(st);const changed=!P.move.some(x=>x.st===st);
+    for(const{st,o}of P.move.concat(P.pfMove,withCh?P.changedPairs:[])){
+      const OL=(old.log||{})[o.id]||{signs:[]};const L=logOf(st);const pfOnly=P.pfMove.some(x=>x.st===st);const changed=!pfOnly&&!P.move.some(x=>x.st===st);
       // 바뀐 학생은 옛 스냅숏을 그대로 이어 changedAfterSign이 계속 '서명 뒤 점수 바뀜'을 띄우게 한다.
       S.sigs[st.id]=old.sigs[o.id];S.snap=S.snap||{};S.snap[st.id]=changed?((old.snap||{})[o.id]||{sc:o.scores.map(String),rs:'old'}):snapOf(st);
-      L.carried={from:old.id,fromTitle:old.title,fromFile:old.fileName,signedAt:OL.signs[OL.signs.length-1]||null,at:now,...(changed?{changed:true,oldScores:o.scores.slice()}:{})};
+      L.carried={from:old.id,fromTitle:old.title,fromFile:old.fileName,signedAt:OL.signs[OL.signs.length-1]||null,at:now,...(pfOnly?{pfOnly:true,oldScores:o.scores.slice()}:{}),...(changed?{changed:true,oldScores:o.scores.slice()}:{})};
       done.push(st);
     }
     S.carryLog=(S.carryLog||[]).concat([{from:old.id,fromTitle:old.title,at:now,n:done.length}]);
     if(!await save(true)){for(const st of done){delete S.sigs[st.id];delete S.snap[st.id];delete S.log[st.id].carried;}S.carryLog.pop();msg(box,'저장하지 못해 가져오지 않았습니다.','err');return;}
-    carryOld=null;msg(box,`${done.length}명의 서명을 가져왔습니다. 학생 명단에 "옮김"으로 보입니다.`,'ok');
+    carryOld=null;{const np=done.filter(okPending).length;msg(box,`${done.length}명의 서명을 가져왔습니다. 학생 명단에 "옮김"으로 보입니다.`+(np?` 그 가운데 ${np}명은 학생 화면에서 서술형 점수를 보고 "확인했어요"를 눌러야 끝납니다.`:''),'ok');}
     renderStudents();renderPreview();updateCarryUndo();
   }
 };
@@ -1142,6 +1187,7 @@ function renderSum(){
     <div class="bar" role="img" aria-label="서명 ${pct}%"><i style="width:${pct}%"></i></div>
     ${left.length&&left.length<n?`<div class="sumrow"><b>아직 안 한 학생 ${left.length}명</b>${chips(left)}</div>`:''}
     ${asked.length?`<div class="sumrow"><b style="color:var(--warn)">질문을 남긴 학생 ${asked.length}명</b>${chips(asked)}</div>`:''}
+    ${all.some(okPending)?`<div class="sumrow"><b style="color:var(--warn)">서술형 확인 남은 학생 ${all.filter(okPending).length}명</b>${chips(all.filter(okPending))}</div>`:''}
     ${stale.length?`<div class="sumrow"><b style="color:var(--seal)">서명 뒤 점수가 바뀐 학생 ${stale.length}명</b>${chips(stale)}</div>`:''}
     ${nc?`<div class="sumrow"><b style="color:var(--seal)">기기 사이 충돌 ${nc}건</b><span>아래 "다른 기기와 이어서 하기"에서 확인해 주세요.</span></div>`:''}
     ${S.handoff?`<div class="sumrow"><b style="color:var(--warn)">다른 기기로 보냄</b><span>${fmtTime(S.handoff.at)}. 그 기기에서 받은 서명을 가져오기 전까지 이 기기에서는 서명을 받지 않는 것이 좋습니다.</span></div>`:''}
@@ -1302,6 +1348,7 @@ function updateExportInfo(){
     const asked=miss.filter(s=>S.log&&S.log[s.id]&&S.log[s.id].asks.length),bad=miss.filter(s=>checkStudent(s).state==='bad');
     t.push(`서명하지 않은 학생 ${miss.length}명: `+miss.map(s=>noLabel(s.no)+s.name).join(', ')+(asked.length?` · 그 가운데 질문을 남긴 학생 ${asked.length}명`:'')+(bad.length?` · 점수 자료가 맞지 않는 학생 ${bad.length}명`:'')+'. 결석 글자는 이유 화면을 한 번도 열지 않은 학생에게만 들어갑니다.');
   }
+  {const pd=S.students.filter(okPending);if(pd.length)t.push(`포트폴리오 서명은 옮겼지만 서술형 점수를 아직 확인하지 않은 학생 ${pd.length}명: `+pd.map(s=>noLabel(s.no)+s.name).join(', ')+'. PDF에는 옮긴 서명이 들어가고, 확인 전이라는 것은 마지막 쪽 기록과 확인 기록에 남습니다.');}
   if(stale.length)t.push(`서명한 뒤 점수나 이유 자료가 바뀐 학생 ${stale.length}명: `+stale.map(s=>noLabel(s.no)+s.name).join(', ')+'. 다시 확인해 주세요.');
   el.hidden=!t.length;el.textContent=t.join(' ');
 }
@@ -1366,7 +1413,7 @@ $('#btnExport').onclick=async()=>{
     const a=document.createElement('a');a.href=url;a.download=(S.title||S.fileName.replace(/\.pdf$/i,''))+'_서명.pdf';document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     const ch=S.students.filter(changedAfterSign);
-    out.textContent='다운로드했습니다.'+(small.length?` 서명 칸이 너무 작아 넣지 못한 학생 ${small.length}명: ${small.join(', ')}.`:'')+(ch.length?` 서명한 뒤 점수가 바뀐 학생 ${ch.length}명: ${ch.map(x=>noLabel(x.no)+x.name).join(', ')}. 확인해 주세요.`:'');
+    out.textContent='다운로드했습니다.'+(small.length?` 서명 칸이 너무 작아 넣지 못한 학생 ${small.length}명: ${small.join(', ')}.`:'')+(ch.length?` 서명한 뒤 점수가 바뀐 학생 ${ch.length}명: ${ch.map(x=>noLabel(x.no)+x.name).join(', ')}. 확인해 주세요.`:'')+(S.students.some(okPending)?` 서술형 확인 전 ${S.students.filter(okPending).length}명.`:'');
   }catch(e){console.error(e);out.textContent='실패: '+e.message;}
   finally{$('#btnExport').disabled=false;}
 };

@@ -109,6 +109,8 @@ function mergeLog(L,R){
   const seen=new Map();
   for(const a of [...(L&&L.asks||[]),...(R&&R.asks||[])]){const key=a.at+'|'+(a.text||'');if(!seen.has(key))seen.set(key,a);}
   out.asks=[...seen.values()].sort((a,b)=>a.at-b.at);
+  // 옮긴 포트폴리오 서명 뒤 서술 점수 '확인했어요' 시각(12/17). 있을 때만 둔다.
+  const oks=[...new Set([...(L&&L.oks||[]),...(R&&R.oks||[])])].sort((a,b)=>a-b);if(oks.length)out.oks=oks;
   return out;
 }
 
@@ -159,11 +161,11 @@ function merge(L,R,clock,opts){
   // 3) 확인 기록(합집합)
   L.log=L.log||{};
   for(const id of Object.keys(R.log||{})){
-    const before=J(L.log[id]&&{views:L.log[id].views,signs:L.log[id].signs,asks:L.log[id].asks});
+    const before=J(L.log[id]&&{views:L.log[id].views,signs:L.log[id].signs,asks:L.log[id].asks,oks:L.log[id].oks});
     const m=mergeLog(L.log[id],R.log[id]);
     const carried=L.log[id]&&L.log[id].carried;
     L.log[id]=m;if(carried)m.carried=carried;
-    if(J({views:m.views,signs:m.signs,asks:m.asks})!==before){rep.logs++;rep.changed=true;}
+    if(J({views:m.views,signs:m.signs,asks:m.asks,oks:m.oks})!==before){rep.logs++;rep.changed=true;}
   }
   // 4) 옮김 기록·기기 이름
   const cl=new Map();for(const x of [...(L.carryLog||[]),...(R.carryLog||[])])cl.set(J(x),x);
