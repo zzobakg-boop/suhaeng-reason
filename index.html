@@ -102,6 +102,32 @@ details summary{cursor:pointer;font-weight:600}
 #pad{display:block;width:100%;height:260px;touch-action:none;cursor:crosshair}
 .padhint{position:absolute;left:0;right:0;bottom:44%;text-align:center;color:#9aa3ad;pointer-events:none;font-size:1.05rem}
 .baseline{position:absolute;left:8%;right:8%;bottom:28%;border-bottom:1.5px dashed #c6ccd3;pointer-events:none}
+/* 12/18 읽기 쉽게: 번호 예시·이름 칸·한눈 요약·깎인 점수 */
+.cfq{font-size:1.15rem;margin:0}
+.cfex{display:flex;flex-direction:column;gap:4px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 16px}
+.cfex-ok{font-size:1.05rem}.cfex .big7{font-size:1.3rem;color:var(--ink)}
+.cfex-no{font-size:.92rem;color:var(--seal)}
+.namehint{font-size:1.05rem;margin:0}.nameex{font-size:1.35rem;font-weight:700;letter-spacing:.25em;color:var(--ink)}
+.cells{position:absolute;top:16%;bottom:28%;left:8%;right:8%;display:flex;gap:2%;justify-content:center;pointer-events:none}
+@media (max-width:600px){.cells{display:none}}
+.padhint.top{bottom:auto;top:4%;font-size:.95rem}
+.padmsg{min-height:1.6em;margin:0}.padmsg.bad{color:var(--seal);font-weight:600}
+details>summary{min-height:44px;display:flex;align-items:center;gap:6px;color:var(--ink);list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:'▸';font-size:.9em}details[open]>summary::before{content:'▾'}
+.cells span{flex:0 1 22%;max-width:150px;border:1.5px dashed #d3d8de;border-radius:8px}
+.padwrap canvas{position:relative;z-index:1}
+.sumbox{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:14px 16px;border:2px solid var(--line)}
+.sumbox.full{border-color:var(--ok);background:var(--ok-soft)}.sumbox.lost{border-color:var(--seal);background:var(--seal-soft)}
+.sumtop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.bigscore{font-size:2.2rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}.bigscore small{font-size:1.1rem;font-weight:600;color:var(--muted)}
+.lost-tag{font-weight:700;color:var(--seal);font-size:1.1rem}.full-tag{font-weight:700;color:var(--ok);font-size:1.1rem}
+.misslist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.misslist li{background:var(--surface);border-radius:8px;padding:8px 12px;font-weight:600}
+.misslist li b{color:var(--seal);margin-right:6px}
+.minus{font-size:.95rem;font-weight:700;color:var(--seal);margin-left:6px;white-space:nowrap}
+.pfl li.miss{background:var(--seal-soft);border-radius:6px;padding-inline:8px}
+.pfl .pfw strong{color:var(--seal)}
 .modal{position:fixed;inset:0;background:rgba(10,14,20,.55);display:grid;place-items:center;padding:16px;z-index:20}
 .modal .card{width:min(420px,100%)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--ok);color:#fff;padding:12px 20px;border-radius:999px;font-weight:600;z-index:30}
@@ -315,10 +341,11 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
 <!-- 4. 본인 확인 -->
 <section id="scr-confirm" hidden>
   <div class="center">
-    <p class="muted">내 이름이 맞으면 내 번호를 숫자로 넣어 주세요.</p>
     <div class="who" id="cfWho"></div>
-    <input id="cfNum" inputmode="numeric" autocomplete="off" aria-label="내 번호" style="max-width:200px;text-align:center;font-size:1.5rem">
-    <p id="cfErr" class="small" style="color:var(--seal)" hidden>번호가 맞지 않아요. 내 번호를 다시 넣어 주세요.</p>
+    <p class="cfq">내 이름이 맞으면 <strong>우리 반 번호</strong>를 넣어 주세요</p>
+    <div class="cfex"><span class="cfex-ok">예) <b id="cfExCls"></b><b id="cfExNo">7번</b>이면 → <b class="big7" id="cfExNo2">7</b></span><span class="cfex-no">학번<span id="cfExId"></span>이 아니라 번호만</span></div>
+    <input id="cfNum" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="번호" aria-label="우리 반 번호" style="max-width:200px;text-align:center;font-size:1.6rem">
+    <p id="cfErr" class="small" style="color:var(--seal)" hidden>번호가 맞지 않아요. 우리 반 번호를 다시 확인해 주세요.</p>
     <p id="cfNote" class="notice warn" hidden>이미 서명했습니다. 다시 서명하면 이전 서명이 바뀝니다.</p>
     <div class="row" style="justify-content:center">
       <button class="big" id="cfNo">아니요</button>
@@ -335,12 +362,14 @@ textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(
     <div id="sgReason" style="display:flex;flex-direction:column;gap:16px"></div>
     <div class="card"><h2 id="sgScoresTitle">내 점수</h2><div class="scores" id="sgScores"></div></div>
     <div class="card" id="sgPadCard">
-      <h2>점수와 이유를 확인했으면 아래에 서명하세요</h2>
-      <p class="muted small">이해가 안 되거나 점수가 이상하면 서명하지 말고 "질문 있어요"를 누르세요.</p>
+      <h2>점수가 맞으면 아래 칸에 내 이름을 또박또박 쓰세요</h2>
+      <p class="namehint">흘려 쓰지 말고 <strong>정자로</strong>: <span class="nameex" id="padName"></span></p>
+      <p class="muted small">이해가 안 되거나 점수가 이상하면 쓰지 말고 "질문 있어요"를 누르세요.</p>
       <div id="padNote" class="notice warn" hidden>화면 크기가 바뀌어서 서명을 지웠어요. 다시 써 주세요.</div>
       <div id="sgErr" class="notice err" hidden>저장되지 않았어요. 선생님께 알려 주세요.</div>
       <p class="rotate-hint muted small">휴대폰을 가로로 돌리면 서명 칸이 넓어집니다.</p>
-      <div class="padwrap"><canvas id="pad"></canvas><div class="baseline"></div><div class="padhint" id="padHint">여기에 서명</div></div>
+      <div class="padwrap"><div class="cells" id="padCells" aria-hidden="true"></div><canvas id="pad"></canvas><div class="baseline"></div><div class="padhint top" id="padHint">이 칸에 이름 쓰기</div></div>
+      <p id="padShort" class="small padmsg">이름을 다 쓰면 "서명 제출"이 켜져요.</p>
       <div class="row between">
         <button id="sgClear">다시 쓰기</button>
         <span class="row"><button class="big" id="sgAsk">질문 있어요</button>
@@ -793,14 +822,17 @@ $('#btnStudent').onclick=async()=>{
   openList();
 };
 $('#slist').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;const st=S.students[+b.dataset.pick];
-  const go=()=>{current=st;$('#cfWho').textContent=st.name;$('#cfNum').value='';$('#cfErr').hidden=true;$('#cfNote').hidden=!S.sigs[st.id]||okPending(st);show('scr-confirm');setTimeout(()=>$('#cfNum').focus(),50);};
+  const go=()=>{current=st;cfFail=0;const ci=clsInfo(),ex=digits(st.no)==='7'?'8':'7';$('#cfExCls').textContent=ci?`${ci.g}학년 ${ci.c}반 `:'';$('#cfExNo').textContent=ex+'번';$('#cfExNo2').textContent=ex;$('#cfExId').textContent=ci?`(${ci.g}${ci.c.padStart(2,'0')}${ex.padStart(2,'0')})`:'';$('#cfWho').textContent=st.name;$('#cfNum').value='';$('#cfErr').hidden=true;$('#cfNote').hidden=!S.sigs[st.id]||okPending(st);show('scr-confirm');setTimeout(()=>$('#cfNum').focus(),50);};
   if(S.sigs[st.id]&&!okPending(st))askPin(go);else go();};
-$('#cfNo').onclick=()=>{current=null;openList();};
+$('#cfNo').onclick=()=>{current=null;cfFail=0;openList();};
 let cfFail=0;
+// 반 정보: 이유 자료 class("2-5반") → 없으면 일람표 제목. 학번(학년+반 두 자리+번호 두 자리, 또는 반 한 자리)도 받아 준다(12/18 학번과 번호를 헷갈림)
+function clsInfo(){for(const t of [S.reason&&S.reason.class,S.title].map(x=>String(x||''))){const m=t.match(/([1-3])\s*학년\s*(\d{1,2})\s*반/)||t.match(/(?<![\d-])([1-3])\s*-\s*(\d{1,2})(?![\d-])\s*반?/);if(m)return{g:m[1],c:String(parseInt(m[2],10))};}return null;}
+function isHakbun(v,want){const ci=clsInfo();if(!ci||!/^\d{4,5}$/.test(v))return false;const n=want.padStart(2,'0');return v===ci.g+ci.c.padStart(2,'0')+n||v===ci.g+ci.c+n||v===ci.g+ci.c.padStart(2,'0')+want;}
 $('#cfYes').onclick=()=>{
   const want=digits(current.no),v=$('#cfNum').value.trim();
   if(!want){askPin(()=>openSign());return;}
-  if(!/^\d+$/.test(v)||String(parseInt(v,10))!==want){
+  if(!/^\d+$/.test(v)||(String(parseInt(v,10))!==want&&!isHakbun(v,want))){
     cfFail++;$('#cfErr').hidden=false;
     if(cfFail>=3){askPin(()=>{cfFail=0;$('#cfNum').value='';$('#cfErr').hidden=true;});} // 연속 3번 틀리면 선생님이 풀어 준다
     return;}
@@ -820,7 +852,7 @@ function openSign(){
   try{
     const ck=checkStudent(current);const bad=ck.state==='bad';
     const rows=S.items.map((it,i)=>({it,v:current.scores[i]})).filter(r=>r.it.show!==false);
-    const scoresHtml=rows.map(r=>`<div class="sc"><span class="it">${esc(r.it.name)}</span><span class="val">${esc(fmtNum(r.v)||'-')}${r.it.max?` <small>/ ${esc(fmtNum(r.it.max))}</small>`:''}</span></div>`).join('')||'<p class="muted">표시할 항목이 없습니다.</p>';
+    const scoresHtml=rows.map(r=>`<div class="sc"><span class="it">${esc(r.it.name)}</span><span class="val">${esc(fmtNum(r.v)||'-')}${r.it.max?` <small>/ ${esc(fmtNum(r.it.max))}</small>`:''}${isTotalName(r.it.name)?'':minusTag(r.v,r.it.max)}</span></div>`).join('')||'<p class="muted">표시할 항목이 없습니다.</p>';
     const okMode=!bad&&okPending(current);
     const reasonHtml=ck.state!=='ok'?'':okMode?okHTML(ck.r):reasonHTML(ck.r);
     $('#sgWho').textContent=noLabel(current.no)+current.name;
@@ -846,26 +878,45 @@ function setupPad(){
   c.width=Math.round(r.width*d);c.height=Math.round(r.height*d);
   const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.lineCap='round';g.lineJoin='round';
   g.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--pen').trim()||'#111';g.fillStyle=g.strokeStyle;
-  pad.drawn=false;pad.down=false;pad.w=r.width;$('#padHint').hidden=false;$('#sgOk').disabled=true;$('#padNote').hidden=true;
+  pad.drawn=false;pad.down=false;pad.w=r.width;pad.h=r.height;pad.dpr=d;pad.len=0;pad.cur=0;pad.id=null;pad.bb=null;pad.sb=null;pad.snap=null;clearTimeout(pad.t);$('#padHint').hidden=false;$('#sgOk').disabled=true;$('#padNote').hidden=true;padMsg();
+  const nm=String(current&&current.name||'').replace(/\s+/g,'');$('#padName').textContent=nm;
+  // 한글 이름 2~4자면 글자 수만큼 점선 칸(화면에만, 서명 그림에는 안 들어감)
+  $('#padCells').innerHTML=/^[가-힣]{2,4}$/.test(nm)?[...nm].map(()=>'<span></span>').join(''):'';
 }
+// 한 번 톡 친 점은 서명이 아니다: 그은 길이와 너비가 이름 한두 글자는 되어야 제출 단추가 켜진다
+function padEnough(){const b=boxJoin(pad.bb,pad.cur>=15?pad.sb:null);if(!b)return false;return pad.len+(pad.cur>=15?pad.cur:0)>=Math.max(100,pad.w*0.2)&&(b.x1-b.x0)>=pad.w*0.12;}
+function padMsg(kind){const m=$('#padShort');m.classList.toggle('bad',kind==='bad');m.textContent=kind==='small'?'이름을 다 썼다면 조금 더 크게 써 주세요. 칸을 넉넉히 써도 돼요.':kind==='bad'?'점 말고 이름을 써 주세요. 조금 더 크게 써도 돼요.':kind==='ok'?'다 썼으면 "서명 제출"을 누르세요.':'이름을 다 쓰면 "서명 제출"이 켜져요.';}
+function boxAdd(b,p){if(!b)return{x0:p.x,x1:p.x,y0:p.y,y1:p.y};return{x0:Math.min(b.x0,p.x),x1:Math.max(b.x1,p.x),y0:Math.min(b.y0,p.y),y1:Math.max(b.y1,p.y)};}
+function padGrow(p){pad.sb=boxAdd(pad.sb,p);}
+function boxJoin(a,b){return!a?b:!b?a:{x0:Math.min(a.x0,b.x0),x1:Math.max(a.x1,b.x1),y0:Math.min(a.y0,b.y0),y1:Math.max(a.y1,b.y1)};}
 function refitPad(){
   if($('#scr-sign').hidden||$('#sgPadCard').hidden)return;
-  if(Math.abs($('#pad').getBoundingClientRect().width-pad.w)<1)return;
+  const rr=$('#pad').getBoundingClientRect();if(Math.abs(rr.width-pad.w)<1&&Math.abs(rr.height-pad.h)<1&&(window.devicePixelRatio||1)===pad.dpr)return;
   const had=pad.drawn;setupPad();if(had)$('#padNote').hidden=false;
 }
 for(const t of ['resize','orientationchange'])window.addEventListener(t,()=>{clearTimeout(refitPad.t);refitPad.t=setTimeout(refitPad,200);});
 function pt(e){const r=$('#pad').getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,w:e.pointerType==='pen'&&e.pressure>0?2.4+e.pressure*3:4.5};}
 const padEl=$('#pad');
-padEl.addEventListener('pointerdown',e=>{e.preventDefault();padEl.setPointerCapture(e.pointerId);pad.down=true;const p=pt(e);pad.p0=pad.p1=p;
+padEl.addEventListener('pointerdown',e=>{e.preventDefault();if(pad.down)return; // 두 번째 손가락·손바닥은 무시
+  try{padEl.setPointerCapture(e.pointerId);}catch(_){}pad.id=e.pointerId;pad.cur=0;pad.sb=null;pad.down=true;clearTimeout(pad.t);const p=pt(e);pad.p0=pad.p1=p;
+  if(!pad.len){const g0=padEl.getContext('2d');pad.snap=g0.getImageData(0,0,padEl.width,padEl.height);}
   const g=padEl.getContext('2d');g.beginPath();g.arc(p.x,p.y,p.w/2,0,Math.PI*2);g.fill();
-  if(!pad.drawn){pad.drawn=true;$('#padHint').hidden=true;$('#sgOk').disabled=false;}});
-padEl.addEventListener('pointermove',e=>{if(!pad.down)return;e.preventDefault();const g=padEl.getContext('2d');
+  padGrow(p);if(!pad.drawn){pad.drawn=true;$('#padHint').hidden=true;}});
+padEl.addEventListener('pointermove',e=>{if(!pad.down||e.pointerId!==pad.id)return;e.preventDefault();const g=padEl.getContext('2d');
   const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
   for(const ev of (evs.length?evs:[e])){const p2=pt(ev);const p0=pad.p0,p1=pad.p1;
     g.beginPath();g.moveTo((p0.x+p1.x)/2,(p0.y+p1.y)/2);g.quadraticCurveTo(p1.x,p1.y,(p1.x+p2.x)/2,(p1.y+p2.y)/2);g.lineWidth=p2.w;g.stroke();
-    pad.p0=p1;pad.p1=p2;}});
-const up=()=>{pad.down=false;};
-padEl.addEventListener('pointerup',up);padEl.addEventListener('pointercancel',up);padEl.addEventListener('pointerleave',up);
+    pad.cur+=Math.hypot(p2.x-p1.x,p2.y-p1.y);padGrow(p2);pad.p0=p1;pad.p1=p2;}
+  if(padEnough()&&$('#sgOk').disabled){$('#sgOk').disabled=false;padMsg('ok');}});
+// 획을 뗄 때: 15px 안 되는 점·톡은 길이에 넣지 않는다. 점만 찍었을 때만 빨간 안내(쓰는 도중 획마다 띄우지 않는다)
+const up=e=>{if(!pad.down||(e&&e.pointerId!==pad.id))return;pad.down=false;pad.id=null;
+  if(pad.cur>=15){pad.len+=pad.cur;pad.bb=boxJoin(pad.bb,pad.sb);}
+  else if(!pad.len&&pad.snap){padEl.getContext('2d').putImageData(pad.snap,0,0);} // 처음 톡 찍은 점은 지운다(서명 그림에 안 남게)
+  pad.cur=0;pad.sb=null;pad.snap=null;
+  const ok=padEnough();$('#sgOk').disabled=!ok;padMsg(ok?'ok':pad.len<15?'bad':'');
+  // 다 썼는데도 작아서 안 켜졌으면, 손을 1.5초 쉬었을 때만 "조금 더 크게" 안내(쓰는 도중엔 안 띄움)
+  if(!ok&&pad.len>=15)pad.t=setTimeout(()=>{if(!pad.down&&!padEnough())padMsg('small');},1500);};
+padEl.addEventListener('pointerup',up);padEl.addEventListener('pointercancel',up);padEl.addEventListener('lostpointercapture',up);
 $('#sgClear').onclick=()=>setupPad();
 function padImage(){
   const c=$('#pad');const g=c.getContext('2d');const w=c.width,h=c.height;const d=g.getImageData(0,0,w,h).data;
@@ -877,6 +928,7 @@ function padImage(){
   return o.toDataURL('image/png');
 }
 $('#sgOk').onclick=async()=>{
+  if(!padEnough()){padMsg('bad');return;}
   const img=padImage();if(!img)return;
   const id=current.id,prevSig=S.sigs[id],prevSnap=(S.snap||{})[id],L=logOf(current);
   const prevCarry=L.carried;delete L.carried; // 여기서 새로 서명하면 옮긴 서명이 아니다
@@ -981,26 +1033,38 @@ function renderCheck(){
   $('#rsCheck').innerHTML=h;
   if($('#stBody'))renderStudents();
 }
+// 만점보다 낮으면 몇 점 낮은지(감점이 어디서 났는지 한눈에, 12/18)
+function minusTag(v,max){const a=parseFloat(String(v??'').trim()),b=parseFloat(String(max??'').trim());if(!isFinite(a)||!isFinite(b)||a>=b)return'';return`<span class="minus">−${esc(fmtNum(String(Math.round((b-a)*100)/100)))}</span>`;}
 function pfHTML(r){
   const P=S.reason.portfolio,x=r.pf;if(!P||!x)return'';
-  let h=`<div class="card rpart"><div class="row between"><h2>${esc(P.title)}</h2><span class="val">${esc(fmtNum(x.score))} <small>/ ${esc(P.max)}</small></span></div>`;
+  const plain=!x.talk&&!x.transfer;
+  let h=`<div class="card rpart"><div class="row between"><h2>${esc(P.title)}</h2>${plain?'':`<span class="val">${esc(fmtNum(x.score))} <small>/ ${esc(P.max)}</small>${minusTag(x.score,P.max)}</span>`}</div>`;
+  const items=x.items||[],miss=items.filter(i=>i.status!=='냄'),lost=Math.max(0,Math.round(((+P.max||0)-(+x.score||0))*100)/100);
+  const stTxt=i=>esc(i.status==='냄'?(/^\d/.test(i.when)?'낸 날 '+i.when:(i.when||'냄')):i.status||'안 냄');
+  const listHTML=()=>`<ul class="pfl">${items.map(i=>`<li class="${i.status==='냄'?'':'miss'}"><span>${esc(i.lesson)} ${esc(i.title)}</span><span class="pfw">${i.status==='냄'?stTxt(i):'<strong>'+stTxt(i)+'</strong>'}</span></li>`).join('')}</ul><p class="small muted">${esc(P.missNote)}</p>`;
   if(x.talk)h+=`<p class="lvl">${esc(x.line)}</p>`;
   else if(x.transfer)h+=`<p class="lvl">${esc(x.note)}</p>`;
-  else h+=`<p class="lvl">학습지 ${esc(x.of)}편 가운데 <strong>${esc(x.submitted)}편</strong>을 냈어요.${x.note?' '+esc(x.note):''}</p>`;
+  else{
+    // 한눈 요약: 점수 크게, 깎였으면 몇 점·어느 학습지가 빠졌는지 맨 위에
+    h+=`<div class="sumbox ${lost?'lost':'full'}"><div class="sumtop"><span class="bigscore">${esc(fmtNum(x.score))}<small> / ${esc(P.max)}점</small></span>${lost?`<span class="lost-tag">만점보다 ${esc(lost)}점 낮아요</span>`:'<span class="full-tag">만점이에요</span>'}</div>`+
+      `<p>학습지 ${esc(x.of)}편 가운데 <strong>${esc(x.submitted)}편</strong>을 냈어요.${x.note?' '+esc(x.note):''}</p>`+
+      (miss.length?`<p><strong>빠진 학습지 ${miss.length}편</strong></p><ul class="misslist">${miss.slice(0,5).map(i=>`<li><b>${stTxt(i)}</b>${esc(i.lesson)} ${esc(i.title)}</li>`).join('')}</ul>${miss.length>5?`<p class="small">나머지 ${miss.length-5}편은 아래 "학습지 전체 보기"에 있어요.</p>`:''}`:'')+`</div>`;
+    if(items.length&&P.ask&&miss.length)h+=`<div class="next"><strong>확인해 주세요</strong><p>${esc(P.ask)}</p></div>`;
+    if(items.length)h+=`<details><summary>학습지 ${esc(items.length)}편 전체 보기</summary>${listHTML()}</details>`;
+  }
   if(!x.transfer){
+    h+='<details><summary>점수 정하는 방법 보기</summary>';
     h+=`<p class="small">${esc(P.rule)}</p><div class="pfwrap"><table class="pft"><thead><tr><th>낸 학습지</th><th>더하는 점수</th><th>총점</th></tr></thead><tbody>${((P.bandsByOf&&P.bandsByOf[x.of])||P.bands||[]).map(b=>`<tr${!x.talk&&b[2]===x.score?' class="me"':''}><td>${esc(b[0])}</td><td>${esc(b[1])}</td><td>${esc(b[2])}</td></tr>`).join('')}</tbody></table></div>`;
-    h+=`<ul class="small pfnotes">${P.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`;
+    h+=`<ul class="small pfnotes">${P.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></details>`;
   }
-  if(x.items&&x.items.length){
-    h+=`<h3 class="pfh">내 학습지 ${esc(x.items.length)}편</h3><ul class="pfl">${x.items.map(i=>`<li class="${i.status==='냄'?'':'miss'}"><span>${esc(i.lesson)} ${esc(i.title)}</span><span class="pfw">${i.status==='냄'?esc(/^\d/.test(i.when)?'낸 날 '+i.when:(i.when||'냄')):'<strong>안 냄</strong>'}</span></li>`).join('')}</ul><p class="small muted">${esc(P.missNote)}</p>`;
-    h+=`<div class="next"><strong>확인해 주세요</strong><p>${esc(P.ask)}</p></div>`;
-  }
+  // 기록 없음·전입생: 예전처럼 목록과 확인 문구를 펼쳐 둔다
+  if(items.length&&(x.talk||x.transfer))h+=`<h3 class="pfh">내 학습지 ${esc(items.length)}편</h3>${listHTML()}<div class="next"><strong>확인해 주세요</strong><p>${esc(P.ask)}</p></div>`;
   return h+'</div>';
 }
 function reasonHTML(r){
   const R=S.reason;
   const parts=R.parts.map(p=>{const x=r.parts[p.key];if(!x)return'';
-    return`<div class="card rpart"><div class="row between"><h2>${esc(p.title)}</h2><span class="val">${esc(fmtNum(x.score))} <small>/ ${esc(p.max)}</small></span></div>
+    return`<div class="card rpart"><div class="row between"><h2>${esc(p.title)}</h2><span class="val">${esc(fmtNum(x.score))} <small>/ ${esc(p.max)}</small>${minusTag(x.score,p.max)}</span></div>
     ${x.levelText?`<p class="lvl">${x.level?`<strong>${esc(x.level)} 단계</strong> · `:''}${esc(x.levelText)}</p>`:''}
     ${x.checks&&x.checks.length?`<ul class="checks">${x.checks.map(c=>`<li><span class="mk mk-${markClass(c.mark)}" aria-label="${markText(c.mark)}">${markText(c.mark)}</span><span>${esc(c.label)}</span></li>`).join('')}</ul>`:''}
     ${x.rule?`<p class="small muted">${esc(x.rule)}</p>`:''}
@@ -1011,7 +1075,7 @@ function reasonHTML(r){
   // 교사가 정한 점수(응시 조건, 11/27): 서술 칸은 점수만, 표시·관계없어요 안내 대신 한 줄
   const nw=r.teacherSet&&R.teacherSet?`<div class="card"><p class="lvl">${esc(R.teacherSet)}</p></div>`:((r.noWriting||r.pfOnly)&&nwText?`<div class="card"><p class="lvl">${esc(nwText)}</p></div>`:'');
   const head=`${legend}${R.unrelated&&!r.noWriting&&!r.teacherSet?`<p class="notice ok">${esc(R.unrelated)}</p>`:''}`;
-  if(R.portfolio&&r.pf)return`<div class="card"><h2>내 점수와 그 이유</h2></div>`+pfHTML(r)+nw+(head&&parts?`<div class="card">${head}</div>`:'')+parts;
+  if(R.portfolio&&r.pf)return pfHTML(r)+nw+(head&&parts?`<div class="card">${head}</div>`:'')+parts;
   return`<div class="card"><h2>내 점수와 그 이유</h2>${head}</div>`+nw+parts;
 }
 // 옮긴 포트폴리오 서명 학생: 포트폴리오는 이미 확인했다는 한 줄 + 포트폴리오 점수 + 서술 안내. 점수 칸은 아래 '나이스 일람표에 들어간 내 점수'
